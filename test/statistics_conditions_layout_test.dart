@@ -158,6 +158,45 @@ void main() {
     expect(notesHeader.top - distance.bottom, MileafSpace.section);
   });
 
+  testWidgets('能耗页的日期、缺失读数和图表说明按层级留出间距', (tester) async {
+    final body = rawConditions();
+    final first = (body['temperature_bins'] as List)
+        .cast<Map<String, dynamic>>()
+        .first;
+    first['consumption_wh_km'] = null;
+    await openConditionsPage(tester, size: const Size(360, 800), body: body);
+
+    double gap(Finder above, Finder below) =>
+        tester.getTopLeft(below).dy - tester.getBottomLeft(above).dy;
+
+    final title = find.text('不同温度下的电耗');
+    final period = find.textContaining('，按开始日期统计');
+    final conclusion = find.byKey(const ValueKey('conditions-conclusion'));
+    expect(gap(title, period), closeTo(8, 0.01));
+    expect(gap(period, conclusion), closeTo(12, 0.01));
+
+    final value = find.descendant(
+      of: conclusion,
+      matching: find.byType(MileafNumber),
+    );
+    final missing = find.text('暂无电耗');
+    final sample = find.text('样本较少，仅供参考');
+    expect(gap(value, missing), closeTo(4, 0.01));
+    expect(gap(missing, sample), closeTo(8, 0.01));
+
+    final plot = find.byKey(const ValueKey('conditions-plot'));
+    final selector = find.byKey(MileafChipKeys.track);
+    final note = find.textContaining('分组为左闭右开区间');
+    // 从可见轨道边缘计量，包含透明命中区带来的留白。
+    expect(gap(plot, selector), closeTo(16, 0.01));
+    expect(gap(selector, note), closeTo(16, 0.01));
+
+    await tester.tap(find.byTooltip('下一组'));
+    await tester.pumpAndSettle();
+    expect(missing, findsNothing);
+    expect(gap(value, sample), closeTo(4, 0.01));
+  });
+
   testWidgets('「查看这些行程」与同页卡片同宽对齐，行尾有箭头', (tester) async {
     await openConditionsPage(tester);
     final facts = tester.getRect(find.byType(StatisticsTopicFacts));
@@ -191,6 +230,84 @@ void main() {
       BorderRadius.circular(MileafRadius.lg),
       reason: '两行轨道仍画成胶囊，成为一个团块',
     );
+  });
+
+  testWidgets('温度组排成两列时，每行等宽占满图表卡片内容区', (tester) async {
+    await openConditionsPage(
+      tester,
+      size: const Size(360, 800),
+      body: denseConditions(bins: 4, firstLower: 10),
+    );
+
+    final track = tester.getRect(find.byKey(MileafChipKeys.track));
+    final plot = tester.getRect(find.byKey(const ValueKey('conditions-plot')));
+    expect(track.left, closeTo(plot.left, .01));
+    expect(track.right, closeTo(plot.right, .01));
+
+    final chips = [
+      for (final label in ['10至15°C', '15至20°C', '20至25°C', '25至30°C'])
+        find.widgetWithText(StatusChip, label),
+    ];
+    final rects = chips.map(tester.getRect).toList();
+    expect(rects[0].top, closeTo(rects[1].top, .01));
+    expect(rects[2].top, greaterThan(rects[0].top));
+    expect(rects[2].top, closeTo(rects[3].top, .01));
+    for (final index in [0, 2]) {
+      final left = rects[index];
+      final right = rects[index + 1];
+      expect(left.width, closeTo(right.width, .01));
+      expect(left.left, closeTo(track.left + ChipRow.trackInset, .01));
+      expect(left.right, closeTo(right.left, .01));
+      expect(right.right, closeTo(track.right - ChipRow.trackInset, .01));
+    }
+
+    final last = chips.last;
+    await tester.ensureVisible(last);
+    final target = tester.getRect(last);
+    await tester.tapAt(target.centerRight - const Offset(6, 0));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byKey(MileafChipKeys.selected)).width,
+      closeTo(target.width, .01),
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('conditions-conclusion')),
+        matching: find.text('161 Wh/km'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('温度组排成三加二时，末行两项仍等宽铺满', (tester) async {
+    await openConditionsPage(
+      tester,
+      size: const Size(560, 800),
+      body: denseConditions(bins: 5),
+    );
+    final track = tester.getRect(find.byKey(MileafChipKeys.track));
+    final plot = tester.getRect(find.byKey(const ValueKey('conditions-plot')));
+    expect(track.left, closeTo(plot.left, .01));
+    expect(track.right, closeTo(plot.right, .01));
+
+    final third = find.widgetWithText(StatusChip, '0至5°C');
+    final fourth = find.widgetWithText(StatusChip, '5至10°C');
+    final fifth = find.widgetWithText(StatusChip, '10至15°C');
+    final left = tester.getRect(fourth);
+    final right = tester.getRect(fifth);
+    expect(left.top, greaterThan(tester.getTopLeft(third).dy));
+    expect(left.top, closeTo(right.top, .01));
+    expect(left.width, closeTo(right.width, .01));
+    expect(left.left, closeTo(track.left + ChipRow.trackInset, .01));
+    expect(left.right, closeTo(right.left, .01));
+    expect(right.right, closeTo(track.right - ChipRow.trackInset, .01));
+
+    await tester.ensureVisible(fifth);
+    await tester.tap(fifth);
+    await tester.pumpAndSettle();
+    final selected = tester.getRect(find.byKey(MileafChipKeys.selected));
+    expect(selected.left, closeTo(right.left, .01));
+    expect(selected.width, closeTo(right.width, .01));
   });
 
   testWidgets('点图读数标签互不重叠、不越出绘图区（选中组优先）', (tester) async {

@@ -26,6 +26,7 @@ class ChipRow extends StatelessWidget {
     required this.children,
     this.alignment = WrapCrossAlignment.center,
     this.equalWidth = false,
+    this.expandTwoItemRows = false,
     this.moreThanTwoRows,
   });
 
@@ -35,6 +36,9 @@ class ChipRow extends StatelessWidget {
   final List<StatusChip> children;
   final WrapCrossAlignment alignment;
   final bool equalWidth;
+
+  /// 有两项的行平分可用宽度，标签所需宽度优先，保留原有折行规则。
+  final bool expandTwoItemRows;
   final WidgetBuilder? moreThanTwoRows;
 
   /// 首行高度（含透明命中带），供 [MileafPeriodRow] 对齐行尾圆钮。
@@ -52,6 +56,7 @@ class ChipRow extends StatelessWidget {
           children,
           constraints.hasBoundedWidth ? constraints.maxWidth : double.infinity,
           equalWidth: equalWidth,
+          expandTwoItemRows: expandTwoItemRows,
         );
         final count = children.length;
         final selected = children.indexWhere((chip) => chip.selected);
@@ -64,15 +69,11 @@ class ChipRow extends StatelessWidget {
             metrics.capsuleHeight +
             trackInset * 2;
         final row = selected < 0 ? 0 : selected ~/ metrics.columns;
-        final column = selected < 0 ? 0 : selected % metrics.columns;
-        final selectedWidth = selected < 0
-            ? metrics.cellWidth
-            : metrics.widths[selected];
-        final startX = metrics.compact && selected >= 0
+        final startX = selected >= 0
             ? metrics.widths
-                  .take(selected)
+                  .getRange(row * metrics.columns, selected)
                   .fold(0.0, (sum, value) => sum + value)
-            : column * metrics.cellWidth;
+            : 0.0;
         final reduced = MileafLayout.reduceMotion(context);
         final duration = MileafLayout.motion(
           context,
@@ -115,7 +116,7 @@ class ChipRow extends StatelessWidget {
                     top:
                         row * metrics.cellHeight +
                         (metrics.cellHeight - metrics.capsuleHeight) / 2,
-                    width: selectedWidth,
+                    width: metrics.widths[selected],
                     height: metrics.capsuleHeight,
                     child: TweenAnimationBuilder<double>(
                       // M02：起步横向拉伸 1.04 后回落；减少动效时不拉伸。
@@ -241,18 +242,14 @@ class _Metrics {
   const _Metrics({
     required this.widths,
     required this.columns,
-    required this.compact,
     required this.contentWidth,
-    required this.cellWidth,
     required this.cellHeight,
     required this.capsuleHeight,
   });
 
   final List<double> widths;
   final int columns;
-  final bool compact;
   final double contentWidth;
-  final double cellWidth;
   final double cellHeight;
   final double capsuleHeight;
 
@@ -263,6 +260,7 @@ class _Metrics {
     List<StatusChip> children,
     double available, {
     bool equalWidth = false,
+    bool expandTwoItemRows = false,
   }) {
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
@@ -272,9 +270,7 @@ class _Metrics {
       return _Metrics(
         widths: const [],
         columns: 1,
-        compact: true,
         contentWidth: 0,
-        cellWidth: 0,
         cellHeight: touch,
         capsuleHeight: MileafControlMetrics.segmentSelectedHeight,
       );
@@ -335,21 +331,32 @@ class _Metrics {
       }
       columns = math.max(1, columns);
     }
-    // equalWidth（指标组、期间行）占满可用宽度；紧凑期间贴住内容。
-    final contentWidth = equalWidth
+    final lastRowCount = (children.length - 1) % columns + 1;
+    final fillTwoItemRows =
+        expandTwoItemRows &&
+        inner.isFinite &&
+        (columns == 2 || lastRowCount == 2);
+    final contentWidth = equalWidth || fillTwoItemRows
         ? (inner.isFinite ? inner : naturalTotal)
         : compactRow
         ? naturalTotal
         : math.min(inner, preferred * columns);
-    final cellWidth = contentWidth / columns;
+    final widths = compactRow
+        ? natural
+        : List<double>.filled(children.length, contentWidth / columns);
+    if (fillTwoItemRows && lastRowCount == 2) {
+      // 紧凑单行的两个标签长度可能不同，分配宽度时保留各自的文字空间。
+      final half = contentWidth / 2;
+      final leftWidth = compactRow
+          ? half.clamp(natural.first, contentWidth - natural.last)
+          : half;
+      widths[children.length - 2] = leftWidth;
+      widths[children.length - 1] = contentWidth - leftWidth;
+    }
     return _Metrics(
-      widths: compactRow
-          ? natural
-          : List<double>.filled(children.length, cellWidth),
+      widths: widths,
       columns: columns,
-      compact: compactRow,
       contentWidth: contentWidth,
-      cellWidth: cellWidth,
       cellHeight: cellHeight,
       capsuleHeight: capsuleHeight,
     );

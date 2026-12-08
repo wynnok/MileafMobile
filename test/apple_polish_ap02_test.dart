@@ -38,6 +38,7 @@ Future<void> _pump(
   Size size = const Size(390, 844),
   TextScaler textScaler = TextScaler.noScaling,
   Brightness brightness = Brightness.light,
+  TargetPlatform platform = TargetPlatform.iOS,
   bool reduceMotion = false,
   bool highContrast = false,
 }) async {
@@ -61,7 +62,7 @@ Future<void> _pump(
       child: MaterialApp(
         // R26 的 44 行高是 iOS 基准；Android 命中区 48，行高按
         // MileafLayout.touchTarget 同步长 4（R05 命中尺寸优先）。
-        theme: mileafTheme(brightness).copyWith(platform: TargetPlatform.iOS),
+        theme: mileafTheme(brightness).copyWith(platform: platform),
         home: MediaQuery(
           data: MediaQueryData(
             size: size,
@@ -156,6 +157,46 @@ void main() {
       expect(capsule.center.dy, closeTo(title.center.dy, 6));
       expect(capsule.right, lessThanOrEqualTo(390 - MileafSpace.s20 + .01));
       expect(capsule.height, greaterThanOrEqualTo(MileafSpace.touch - .01));
+    });
+
+    testWidgets('顶栏外框等高，反馈限于镜片，透明边缘仍可点击', (tester) async {
+      for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+        var vehicleTaps = 0;
+        var settingsTaps = 0;
+        await _pump(
+          tester,
+          Align(
+            alignment: Alignment.topCenter,
+            child: MileafTopBar(
+              vehicleName: _vehicle,
+              onVehicle: () => vehicleTaps++,
+              onSettings: () => settingsTaps++,
+            ),
+          ),
+          platform: platform,
+        );
+        await tester.pumpAndSettle();
+
+        final lenses = find.byType(MileafGlassSurface);
+        final title = tester.getRect(_expandedTitle);
+        final titleSize = _fontSize(tester, _expandedTitle);
+        final touch = platform == TargetPlatform.iOS ? 44.0 : 48.0;
+        expect(lenses, findsNWidgets(2));
+        expect(tester.getSize(lenses.last), Size.square(titleSize));
+        final inkWells = find.byWidgetPredicate((widget) => widget is InkWell);
+        for (var index = 0; index < 2; index++) {
+          final lens = tester.getRect(lenses.at(index));
+          expect(lens.height, titleSize);
+          expect(lens.center.dy, closeTo(title.center.dy, .01));
+          final ink = inkWells.at(index);
+          final box = tester.renderObject<RenderBox>(ink);
+          final inkBounds = tester.widget<InkWell>(ink).getRectCallback(box)!();
+          expect(inkBounds.shift(box.localToGlobal(Offset.zero)), lens);
+          await tester.tapAt(lens.center.translate(0, 1 - touch / 2));
+        }
+        expect(vehicleTaps, 1, reason: '$platform');
+        expect(settingsTaps, 1, reason: '$platform');
+      }
     });
 
     testWidgets('顶栏镜片使用控件玻璃，静止时不产生重复的背景滤镜', (tester) async {

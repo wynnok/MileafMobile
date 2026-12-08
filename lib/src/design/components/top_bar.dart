@@ -13,6 +13,9 @@ import 'glass_surface.dart';
 import 'large_content_viewer.dart';
 import 'navigation_material.dart';
 
+// 以大标题字号为视觉高度，平台触控尺寸由各控件单独保留。
+const _controlHeight = MileafType.largeTitleSize;
+
 /// Root page shell: collapsible large title, vehicle lens capsule and settings
 /// circle (R26/PD01).
 ///
@@ -374,6 +377,7 @@ class _VehicleCapsule extends StatefulWidget {
 
 class _VehicleCapsuleState extends State<_VehicleCapsule> {
   final _boxKey = GlobalKey();
+  bool _focused = false;
 
   /// M10「抬头或移出即消失」：长按期间移出胶囊就收起浮层。
   void _onMove(LongPressMoveUpdateDetails details) {
@@ -401,25 +405,21 @@ class _VehicleCapsuleState extends State<_VehicleCapsule> {
           child: _lens(
             context,
             solid: widget.solid,
+            focused: _focused,
             child: Semantics(
               button: true,
               label: '选择车辆，${widget.name}',
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: MileafLayout.touchTarget(context),
-                ),
+              child: SizedBox(
+                height: MileafLayout.touchTarget(context),
                 child: Material(
                   color: Colors.transparent,
-                  borderRadius: MileafRadius.fullAll,
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
+                  child: _TopBarInkWell(
                     onTap: widget.onTap,
-                    borderRadius: MileafRadius.fullAll,
+                    onFocusChange: (value) => setState(() => _focused = value),
                     highlightColor: colors.pressOverlay,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: MileafSpace.s12,
-                        vertical: MileafSpace.s8,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -461,7 +461,7 @@ class _VehicleCapsuleState extends State<_VehicleCapsule> {
   }
 }
 
-/// 顶栏圆形图标钮：视觉 36、命中 44/48，镜片填充（R26/R27）。
+/// 顶栏圆形图标钮：镜片与车辆胶囊等高，命中 44/48（R26/R27）。
 class _TopBarCircleButton extends StatefulWidget {
   const _TopBarCircleButton({
     required this.icon,
@@ -494,41 +494,25 @@ class _TopBarCircleButtonState extends State<_TopBarCircleButton> {
         label: widget.tooltip,
         child: SizedBox.square(
           dimension: MileafLayout.touchTarget(context),
-          child: Focus(
-            onFocusChange: (value) => setState(() => _focused = value),
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: _focused
-                      ? Border.all(color: colors.focusRing, width: 2)
-                      : null,
-                ),
-                child: _lens(
-                  context,
-                  solid: widget.solid,
-                  circle: true,
-                  child: SizedBox.square(
-                    dimension: 36,
-                    child: Material(
-                      color: Colors.transparent,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: widget.onPressed,
-                        customBorder: const CircleBorder(),
-                        highlightColor: colors.pressOverlay,
-                        child: Center(
-                          child: MileafIcon(
-                            widget.icon,
-                            size: MileafIconMetrics.nav,
-                            color: enabled
-                                ? colors.textSecondary
-                                : colors.textFaint.withValues(alpha: .38),
-                          ),
-                        ),
-                      ),
-                    ),
+          child: _lens(
+            context,
+            solid: widget.solid,
+            circle: true,
+            focused: _focused,
+            child: Material(
+              color: Colors.transparent,
+              child: _TopBarInkWell(
+                onTap: widget.onPressed,
+                onFocusChange: (value) => setState(() => _focused = value),
+                circle: true,
+                highlightColor: colors.pressOverlay,
+                child: Center(
+                  child: MileafIcon(
+                    widget.icon,
+                    size: MileafIconMetrics.nav,
+                    color: enabled
+                        ? colors.textSecondary
+                        : colors.textFaint.withValues(alpha: .38),
                   ),
                 ),
               ),
@@ -540,10 +524,36 @@ class _TopBarCircleButtonState extends State<_TopBarCircleButton> {
   }
 }
 
+/// 按压、焦点和悬停的反馈画在镜片范围内，整块透明区域仍能接收点击。
+class _TopBarInkWell extends InkWell {
+  const _TopBarInkWell({
+    required super.onTap,
+    required super.onFocusChange,
+    required super.highlightColor,
+    required super.child,
+    this.circle = false,
+  }) : super(
+         customBorder: circle
+             ? const CircleBorder()
+             : const RoundedRectangleBorder(borderRadius: MileafRadius.fullAll),
+       );
+
+  final bool circle;
+
+  @override
+  RectCallback getRectCallback(RenderBox referenceBox) =>
+      () => Rect.fromCenter(
+        center: referenceBox.size.center(Offset.zero),
+        width: circle ? _controlHeight : referenceBox.size.width,
+        height: _controlHeight,
+      );
+}
+
 /// 顶栏背板已负责背景模糊，控件镜片只绘制边缘和阴影。
 Widget _lens(
   BuildContext context, {
   required bool solid,
+  required bool focused,
   required Widget child,
   bool circle = false,
 }) {
@@ -555,19 +565,41 @@ Widget _lens(
     children: [
       Positioned.fill(
         child: IgnorePointer(
-          child: solid
-              ? DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.segmentTrack,
-                    shape: circle ? BoxShape.circle : BoxShape.rectangle,
-                    borderRadius: circle ? null : MileafRadius.fullAll,
-                  ),
-                )
-              : MileafGlassSurface.control(
-                  borderRadius: MileafRadius.fullAll,
-                  blurBackdrop: false,
-                  child: const SizedBox.expand(),
-                ),
+          child: Center(
+            child: SizedBox(
+              width: circle ? _controlHeight : double.infinity,
+              height: _controlHeight,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (solid)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.segmentTrack,
+                        borderRadius: MileafRadius.fullAll,
+                      ),
+                    )
+                  else
+                    const MileafGlassSurface.control(
+                      borderRadius: MileafRadius.fullAll,
+                      blurBackdrop: false,
+                      child: SizedBox.expand(),
+                    ),
+                  if (focused)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: MileafRadius.fullAll,
+                        border: Border.all(
+                          color: colors.focusRing,
+                          width: 2,
+                          strokeAlign: BorderSide.strokeAlignOutside,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
       child,

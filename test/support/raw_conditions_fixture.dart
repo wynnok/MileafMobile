@@ -48,7 +48,7 @@ Map<String, dynamic> rawConditions({List<int> lowers = const [5, 10, 15]}) {
 }
 
 /// 合成 13 个温度组，复现分段控件需要多行排列的情况。
-Map<String, dynamic> denseConditions({int bins = 13}) {
+Map<String, dynamic> denseConditions({int bins = 13, int firstLower = -10}) {
   final body = rawConditions();
   final base = ((body['temperature_bins'] as List).first as Map)
       .cast<String, dynamic>();
@@ -56,15 +56,15 @@ Map<String, dynamic> denseConditions({int bins = 13}) {
     for (var i = 0; i < bins; i++)
       {
         ...base,
-        'lower_c': -10 + i * 5,
-        'upper_c': -5 + i * 5,
+        'lower_c': firstLower + i * 5,
+        'upper_c': firstLower + (i + 1) * 5,
         // 每组都带样本，读数标签才有机会互相挤压。
         'consumption_wh_km': 150.25 + i * 3.5,
         'sample_status': 'adequate',
         'evidence_filter': {
           ...(base['evidence_filter'] as Map).cast<String, dynamic>(),
-          'outside_temp_min_c': -10 + i * 5,
-          'outside_temp_max_c': -5 + i * 5,
+          'outside_temp_min_c': firstLower + i * 5,
+          'outside_temp_max_c': firstLower + (i + 1) * 5,
         },
       },
   ];

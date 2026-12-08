@@ -224,18 +224,18 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
     final bins = usageItems(d?['temperature_bins']);
     final b = bins.isEmpty ? null : bins[selected.clamp(0, bins.length - 1)];
     final children = <Widget>[
-      _identity(bins),
-      if (error != null)
-        Padding(
-          padding: const EdgeInsets.only(top: MileafSpace.s8),
-          child: InlineBanner(
-            message: error!,
-            tone: BannerTone.error,
-            // CP06：可见动作统一「重试」，对象由横幅文案给出。
-            actionLabel: '重试',
-            onAction: () => load(force: true),
-          ),
+      _identity(),
+      const SizedBox(height: MileafSpace.s12),
+      if (error != null) ...[
+        InlineBanner(
+          message: error!,
+          tone: BannerTone.error,
+          // CP06：可见动作统一「重试」，对象由横幅文案给出。
+          actionLabel: '重试',
+          onAction: () => load(force: true),
         ),
+        if (d != null) const SizedBox(height: MileafSpace.s12),
+      ],
       if (d == null && error == null)
         StateView(
           kind: StateViewKind.loading,
@@ -257,9 +257,11 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
           onAction: () => load(force: true),
         )
       else if (d != null && d['status'] == 'available') ...[
-        if (loading && data != null) ...[
+        if (loading) ...[
           const MileafProgressLine(),
+          const SizedBox(height: MileafSpace.s4),
           const Text('正在更新'),
+          const SizedBox(height: MileafSpace.s12),
         ],
         if (b == null)
           Text(
@@ -296,7 +298,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
 
   /// R25 专题骨架身份块：问题式标题 + 区间与统计口径一句；专题刷新圆钮在行尾
   /// （宿主导航没有本专题的刷新入口）。
-  Widget _identity(List<Map<String, dynamic>> bins) {
+  Widget _identity() {
     final colors = context.colors;
     final type = context.type;
     final zone = source.workspace.calendar!;
@@ -312,7 +314,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('不同温度下的电耗', style: type.title2.copyWith(color: colors.text)),
-              const SizedBox(height: MileafSpace.s4),
+              const SizedBox(height: MileafSpace.s8),
               Text(
                 '${copy_dates.formatRange(first, last)}，按开始日期统计',
                 style: type.subheadline.copyWith(color: colors.textSecondary),
@@ -355,7 +357,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
                   conditionsSpacedLabel(b),
                   style: type.subheadline.copyWith(color: colors.textSecondary),
                 ),
-                const SizedBox(height: MileafSpace.s4),
+                const SizedBox(height: MileafSpace.s12),
                 MileafNumber(
                   value: b['consumption_wh_km'] == null
                       ? null
@@ -363,16 +365,17 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
                   unit: 'Wh/km',
                   scale: MetricValueScale.metricLg,
                 ),
+                const SizedBox(height: MileafSpace.s4),
                 // R02：缺失主值「—」配明确口径，不用巨大符号充当主视觉。
-                if (b['consumption_wh_km'] == null)
+                if (b['consumption_wh_km'] == null) ...[
                   // CP02 词表：短标签「电耗」，完整名「电耗（估算）」；「净电耗」
                   // 是字段名，读者看到的只有「电耗」。
                   Text(
                     '暂无电耗',
                     style: type.footnote.copyWith(color: colors.textSecondary),
-                  )
-                else
-                  const SizedBox(height: MileafSpace.s4),
+                  ),
+                  const SizedBox(height: MileafSpace.s8),
+                ],
                 Text(
                   switch (b['sample_status']) {
                     'adequate' => '样本充足',
@@ -440,6 +443,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('电耗（按里程加权）', style: type.headline),
+                      const SizedBox(height: MileafSpace.s4),
                       Text(
                         '按行程平均气温分组，每组 5°C',
                         style: type.footnote.copyWith(
@@ -471,7 +475,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: MileafSpace.s8),
+            const SizedBox(height: MileafSpace.s12),
             Semantics(
               container: true,
               label: plotSemantics(),
@@ -538,7 +542,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
             ),
             const SizedBox(height: MileafSpace.s12),
             _temperatureSelector(bins),
-            const SizedBox(height: MileafSpace.s8),
+            const SizedBox(height: MileafSpace.s12),
             Text(
               '分组为左闭右开区间，例如 −5至0°C 表示 [−5, 0) °C；无样本的温度组不显示点。',
               style: type.footnote.copyWith(color: colors.textMuted),
@@ -567,6 +571,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
     // P08/R03：需要三行时改用纵向浮层，窄屏和大字由实际行数决定。
     if (options.length > _conditionsSegmentLimit) return menu(context);
     return ChipRow(
+      expandTwoItemRows: true,
       moreThanTwoRows: menu,
       children: [
         for (final option in options)

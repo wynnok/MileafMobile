@@ -204,7 +204,10 @@ void main() {
       );
       final hit = tester.getRect(
         find
-            .ancestor(of: find.text('行笺测试车'), matching: find.byType(InkWell))
+            .ancestor(
+              of: find.text('行笺测试车'),
+              matching: find.byWidgetPredicate((widget) => widget is InkWell),
+            )
             .first,
       );
       expect(hit.height, greaterThanOrEqualTo(MileafSpace.touch));
