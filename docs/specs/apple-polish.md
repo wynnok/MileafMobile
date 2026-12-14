@@ -1,5 +1,7 @@
 # 行笺 Apple 质感精修规格
 
+> 2026-12-14 接续说明 · P10 的长期续航来源句由 [OX-U01](owner-experience.md#ox-u01-时间与数据来源) 接续。页面其他验收规则继续沿用。
+
 版本 1.0，日期 2026-11-16，状态为 **accepted**。用户于 2026-11-16 确认 PD01–PD11 全部按提议采纳，实施按 [Tickets](apple-polish-tickets.md) 与[交付手册](apple-polish-delivery.md)分会话进行。各条修订在对应票实施并验收后生效；尚未实施的页面仍按 [ADR0011](../adr/0011-ui-ux-refinement.md)、[ADR0012](../adr/0012-apple-design-renewal.md)、[ADR0013](../adr/0013-liquid-glass-navigation.md) 的现状运行。
 
 阅读顺序：[ADR0014](../adr/0014-apple-polish.md) → 本规格（规则 R21–R32、动效 M01–M12、页面增量 P01–P16）→ [文案与术语规范](apple-polish-copy.md)（CP01–CP12）→ [实施 Tickets](apple-polish-tickets.md)（AP00–AP15）→ [交付手册](apple-polish-delivery.md)（AQ00–AQ10、分会话方案）。

@@ -27,6 +27,7 @@
 | [0019](0019-content-surfaces.md) | 统一内容色面与玻璃材质 | 已实施 | 层级与材质沿用，色值见 0021 |
 | [0020](0020-jade-palette.md) | 以青绿为主的五色体系 | 历史 | 取色由 0021 接续 |
 | [0021](0021-sky-mint-palette.md) | 天蓝与薄荷配色 | 现行 | 深青动作、六域色面、底栏原样 |
+| [0022](0022-owner-experience.md) | 四个主页面内的车主体验扩展 | accepted，待实施 | [增量规格](../specs/owner-experience.md) · [实施票据](../specs/owner-experience-tickets.md) |
 
 ## 阅读建议
 
@@ -36,6 +37,6 @@
 
 ## 新增 ADR
 
-1. 取下一个序号（当前最大 0021），文件名 kebab-case。
+1. 取索引最大序号的下一号，文件名 kebab-case。
 2. 首部写「日期 / 状态 / 关系」，正文写决定、取舍与被拒方案。
 3. 更新本索引表；若改变了长期规则，同步 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。

@@ -1,5 +1,22 @@
 # 行笺移动端：API 能力与差异
 
+## 2026-12-14 车主体验接入对照
+
+**代码事实**　Server `ccc4d3c` 的 [0.4.0 契约](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/api/openapi-0.4.0.json)与[实现说明](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/product/owner-experience-spec.md)已有以下只读能力。上游文件摘要与[费用切片来源](../contracts/openapi-charging-cost-0.4.0-source.json)一致，Mobile 的该切片仅冻结费用写入。下表是[增量规格](../specs/owner-experience.md)的接入依据，未验证实际部署。早期 OE 提案中的路径、字段和顺序以本表接续。
+
+读取 `/v1/meta` 的 `owner_experience`，识别 `contract_version=owner-experience-v1` 后按 `features` 中的单项布尔值启用。缺声明、未知契约或未声明项不启用对应扩展。响应仍须检查 `status` 和字段支持，`validation=synthetic_only` 表示仅合成验证。下表默认车辆路径前缀为 `/v1/vehicles/{vehicle_id}/`。
+
+| 来源 → 条款 | 能力键 → GET 路径 | 限制 |
+| --- | --- | --- |
+| OE01 → OX-F01 | `battery_history` → `battery-history`，`activity_timeline` → `activity-timeline` | 历史 31 天，2–1000 点，默认 480。仅 positions，原始间隔超过 300 秒标 gap，最多返回 1000 段。事件 90 天，分页无跨请求快照保证。 |
+| OE02 → OX-F02 | `vehicle_observations` → `vehicle-observations/latest`，`environment_history` → `environment-history` | 最近一条位置记录，历史同 OE01 点数和 31 天限制。 |
+| OE03 → OX-F03 | `driving_locations` → `driving-locations`，`visited_areas` → `visited-areas` | 730 天。记录用 `drives?completed_only=true&destination_location_id=…`。网格为 WGS84，要求 bbox，缩放 0–16，不跨日界线，最多 1000 格。 |
+| OE04 → OX-F04 | `charging_habits` → `charging-analysis?view=habits` | 730 天，无热格筛选。 |
+| OE05 → OX-F05 | `drive_series`、`drive_elevation`、`speed_histogram` → `/v1/drives/{drive_id}` 下的 `/series`、详情自身和 `/speed-histogram` | 序列检查 `field_support`，爬升下降分别判定，速度按覆盖秒数分箱。 |
+| OE06 → OX-F06 | `software_updates` → `software-updates` | 全历史游标分页，无年度聚合。 |
+
+有区间的 OE 接口按请求实际跨度检查上限，再把结束裁至 `as_of`。固件及活动游标随原查询传递。费用写入沿用下节独立规则，不能从 OE 开关推断写权限。
+
 ## 2026-11-04：有限充电费用补录
 
 在原读取契约之外，新增冻结 [OpenAPI 0.4.0 费用切片](../contracts/openapi-charging-cost-0.4.0.json)及[来源元数据](../contracts/openapi-charging-cost-0.4.0-source.json)。`PATCH /v1/charging-sessions/{id}/cost` 沿用Bearer，接收十进制字符串`unit_price`，仅补录已结束且cost为null的记录，按两类电量较大可用值计算总费用。0元不属于缺失，已有费用不可覆盖；单价不持久保存、不提供币种字段。

@@ -2,7 +2,7 @@
 
 本目录放**过程与证据**：每个切片改了什么、怎么验证的、审查发现了什么、还剩什么。条款在 [specs/](../specs/)，决定在 [adr/](../adr/)；这里不重复写条款。总入口见 [docs/README.md](../README.md)。
 
-当前状态：80 个顶层 Markdown（79 份记录 + 本索引）+ 36 个子目录（分包记录与图册）。最近一次结构核对见 [repo-structure.md](repo-structure.md)。
+下一轮 [ADR 0022](../adr/0022-owner-experience.md) 尚未实施，范围与顺序见[车主体验票据](../specs/owner-experience-tickets.md)。有实际交付证据后再登记对应切片。目录结构见 [repo-structure.md](repo-structure.md)。
 
 ## 1 交付总账
 

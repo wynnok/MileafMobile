@@ -1,5 +1,7 @@
 # 车主体验复核：后端能力交接
 
+> 2026-12-14 接续说明 · 本文保留原提案。OE01–OE06 已有服务端实现，实际契约差异见[接口对照](api-capabilities.md)，移动端接入见[规格](../specs/owner-experience.md)。
+
 日期：2026-10-29。对应[整体产品复核](owner-experience-review.md)。以下OE01–OE06是新增需求提案，不是冻结OpenAPI，不表示Server已实现、部署或完成对账。外部仓库只读，本轮只在Mobile记录交接。
 
 ## 已有能力直接复用
