@@ -74,7 +74,7 @@ void main() {
   testWidgets('A 概览时间人性化，费用未知不默认币种', (tester) async {
     await openOverview(tester);
     // State started 18:38, fixture now 18:40.
-    expect(find.text('2 分钟前'), findsOneWidget);
+    expect(find.text('状态始于 2 分钟前'), findsOneWidget);
     expect(find.textContaining('（币种未知）'), findsNothing);
     expect(find.textContaining('（缺失）'), findsNothing);
     final plate = find.byKey(const ValueKey('overview-reading-plate'));

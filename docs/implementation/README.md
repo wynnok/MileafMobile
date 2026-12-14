@@ -2,12 +2,13 @@
 
 本目录放**过程与证据**：每个切片改了什么、怎么验证的、审查发现了什么、还剩什么。条款在 [specs/](../specs/)，决定在 [adr/](../adr/)；这里不重复写条款。总入口见 [docs/README.md](../README.md)。
 
-下一轮 [ADR 0022](../adr/0022-owner-experience.md) 尚未实施，范围与顺序见[车主体验票据](../specs/owner-experience-tickets.md)。有实际交付证据后再登记对应切片。目录结构见 [repo-structure.md](repo-structure.md)。
+[ADR 0022](../adr/0022-owner-experience.md) 实施中，范围与顺序见[车主体验票据](../specs/owner-experience-tickets.md)。目录结构见 [repo-structure.md](repo-structure.md)。
 
 ## 1 交付总账
 
 | 记录 | 内容 |
 | --- | --- |
+| [车主体验 S01](owner-experience/S01.md) | OX-A00 四根页和契约基线、OX-A01 概览时间与长期续航来源 |
 | [final-verification.md](final-verification.md) | v1 本地交付与最终验证（门禁表、产物摘要、未通过的外部验收） |
 | [acceptance.md](acceptance.md) | 验收矩阵与响应复验 |
 | [code-review.md](code-review.md) | implement-spec 两轴审查与修复记录 |

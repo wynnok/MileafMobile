@@ -131,6 +131,17 @@ class _MileafDisclosureState extends State<MileafDisclosure> {
         ),
       ),
     );
+    final foldDuration = MileafLayout.motion(
+      context,
+      MileafDurations.foldHeight,
+    );
+    final content = _expanded
+        ? Padding(
+            // 左侧对齐卡片，右侧让分隔线延伸到卡片边缘。
+            padding: EdgeInsets.fromLTRB(widget.inset, MileafSpace.s8, 0, 0),
+            child: widget.child,
+          )
+        : const SizedBox(width: double.infinity, height: 0);
     final tile = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -170,24 +181,15 @@ class _MileafDisclosureState extends State<MileafDisclosure> {
           opacity: _expanded ? 1 : 0,
           // M06：折叠内容高度 200ms、透明度 120ms；阅读锚点不跳（顶部不动，
           // 内容向下长出，收起时原地收敛）。
-          child: AnimatedSize(
-            duration: MileafLayout.motion(context, MileafDurations.foldHeight),
-            curve: MileafCurves.fold,
-            alignment: Alignment.topCenter,
-            child: _expanded
-                ? Padding(
-                    // 卡内用法：内容左缘对齐卡片内边距，右缘不收——其中的
-                    // MileafCopyRow 分隔线仍能画到卡片右缘（R24）。
-                    padding: EdgeInsets.fromLTRB(
-                      widget.inset,
-                      MileafSpace.s8,
-                      0,
-                      0,
-                    ),
-                    child: widget.child,
-                  )
-                : const SizedBox(width: double.infinity, height: 0),
-          ),
+          // 零时长的 AnimatedSize 在开合或字号变化时会同步触发布局回调。
+          child: foldDuration == Duration.zero
+              ? content
+              : AnimatedSize(
+                  duration: foldDuration,
+                  curve: MileafCurves.fold,
+                  alignment: Alignment.topCenter,
+                  child: content,
+                ),
         ),
       ],
     );

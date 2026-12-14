@@ -74,6 +74,10 @@ void main() {
         'token': 'test',
         'expires_at': '2099-01-01T00:00:00Z',
       });
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    var now = DateTime.utc(2026, 3, 15, 12);
     var refreshed = false;
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/meta')) return overviewMetaResponse();
@@ -109,6 +113,7 @@ void main() {
         trustStore: MemoryTrustStore(),
         sessionStore: store,
         vehiclePreferences: MemoryVehiclePreferences(),
+        now: () => now,
         calendar: () async => CalendarContext("UTC"),
       ),
     );
@@ -116,27 +121,30 @@ void main() {
     expect(battery(68), findsOneWidget);
     expect(find.textContaining('320'), findsWidgets);
     expect(find.textContaining('额定续航'), findsOneWidget);
+    expect(find.text('电量与续航记录于 3月15日 11:55'), findsOneWidget);
+    now = DateTime.utc(2026, 3, 15, 13);
     await tester.tap(find.byTooltip('刷新概览'));
     await tester.pumpAndSettle();
     expect(refreshed, isTrue);
+    expect(find.text('电量与续航记录于 3月15日 11:55'), findsOneWidget);
     expect(battery(68), findsOneWidget);
     await openNotes(tester);
     // 旧「车辆与数据时间」弹层并入「关于这些数据」；独立校验时间对应
-    // 「来源与生成时间」分组里的「数据生成于」。
+    // 「来源与生成时间」分组里的「车况上次刷新」。
     await tester.scrollUntilVisible(find.text('来源与生成时间'), 300);
     await tester.pumpAndSettle();
     await tester.tap(find.text('来源与生成时间'));
     await tester.pumpAndSettle();
     expect(find.byType(Card), findsNothing, reason: 'A 概览内容不使用卡片');
     expect(find.text('来源与生成时间'), findsOneWidget);
-    await tester.scrollUntilVisible(find.textContaining('数据生成于'), 300);
-    expect(find.textContaining('数据生成于'), findsOneWidget);
+    await tester.scrollUntilVisible(find.textContaining('车况上次刷新'), 300);
+    expect(find.textContaining('车况上次刷新 2026-03-15 13:00:00'), findsOneWidget);
     await tester.ensureVisible(find.text('来源与生成时间'));
     await tester.tap(find.text('来源与生成时间'));
     await tester.pumpAndSettle();
     semantics.dispose();
   });
-  testWidgets('MG09 刷新失败有缓存数据：状态条带「数据截至 HH:mm」时间行且重试可点', (tester) async {
+  testWidgets('MG09 刷新失败有缓存数据：状态条带「上次刷新日期与时间」时间行且重试可点', (tester) async {
     final semantics = tester.ensureSemantics();
     final store = MemorySessionStore()
       ..value = jsonEncode({
@@ -182,17 +190,20 @@ void main() {
     failing = true;
     await tester.tap(find.byTooltip('刷新概览'));
     await tester.pumpAndSettle();
-    // 现状句不变（CP07），时间要素走 statusLine 共享构造。
+    // 现状句不变（CP07），时间行标明上次刷新。
     expect(find.textContaining('显示的是上次的数据'), findsOneWidget);
-    expect(find.textContaining('数据截至'), findsOneWidget);
-    // 时间行是独立节点，读屏可单独朗读「数据截至 HH:mm」（DF4）。
-    expect(find.bySemanticsLabel(RegExp(r'数据截至 \d{2}:\d{2}')), findsOneWidget);
+    expect(find.textContaining('上次刷新'), findsOneWidget);
+    // 时间行是独立节点，读屏可单独朗读「上次刷新日期与时间」（DF5）。
+    expect(
+      find.bySemanticsLabel(RegExp(r'上次刷新 .*\d{2}:\d{2}')),
+      findsOneWidget,
+    );
     // 重试可点：恢复后状态条消失、数据保留。
     failing = false;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(find.textContaining('显示的是上次的数据'), findsNothing);
-    expect(find.textContaining('数据截至'), findsNothing);
+    expect(find.textContaining('上次刷新'), findsNothing);
     expect(battery(68), findsOneWidget);
     semantics.dispose();
   });

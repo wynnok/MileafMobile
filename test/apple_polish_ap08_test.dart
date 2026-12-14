@@ -180,10 +180,51 @@ void main() {
       expect(find.text('状态未知'), findsOneWidget);
       expect(find.text('— 暂无续航'), findsOneWidget);
       expect(find.text('电量未知'), findsOneWidget);
+      expect(find.textContaining('电量与续航记录于'), findsNothing);
       expect(find.text('0 km'), findsNothing);
       expect(find.text('今日里程'), findsOneWidget, reason: '已知今日数据保留');
       expect(tester.takeException(), isNull);
       semantics.dispose();
+    });
+
+    testWidgets('OX-U01 休眠始于昨晚，今早采样，窄屏大字可读', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final summary = overviewFixture('summary')
+        ..['state'] = {'value': 'asleep', 'since': '2026-03-14T15:10:00Z'}
+        ..['charging_power_kw'] = null;
+      summary['freshness']['last_position_at'] = '2026-03-15T00:32:00Z';
+      await pumpP01(
+        tester,
+        summary: summary,
+        size: const Size(320, 740),
+        textScale: 2,
+      );
+      for (final label in ['状态始于 昨天 23:10', '电量与续航记录于 3月15日 08:32']) {
+        expect(find.bySemanticsLabel(RegExp(label)), findsOneWidget);
+        expect(tester.widget<Text>(find.text(label)).maxLines, isNull);
+      }
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+
+    for (final (missing, label) in [('level', '续航'), ('range_km', '电量')]) {
+      testWidgets('OX-U01 只有$label时，记录时间只标注该读数', (tester) async {
+        final summary = overviewFixture('summary');
+        summary['battery'][missing] = null;
+        await pumpP01(tester, summary: summary);
+        expect(find.text('$label记录于 3月15日 19:55'), findsOneWidget);
+        expect(find.textContaining('电量与续航记录'), findsNothing);
+      });
+    }
+
+    testWidgets('OX-U01 离线时缺位置时间，不能用状态或刷新时间代替', (tester) async {
+      final summary = overviewFixture('summary')
+        ..['state'] = {'value': 'offline', 'since': '2025-12-30T12:10:00Z'}
+        ..['charging_power_kw'] = null;
+      summary['freshness']['last_position_at'] = null;
+      await pumpP01(tester, summary: summary);
+      expect(find.text('状态始于 2025年12月30日 20:10'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('电量与续航记录时间未知')), findsOneWidget);
     });
 
     for (final (value, label, icon) in const [
@@ -198,6 +239,8 @@ void main() {
         if (value != 'charging') summary['charging_power_kw'] = null;
         await pumpP01(tester, summary: summary);
         expect(find.text(label), findsOneWidget);
+        expect(find.text('状态始于 今天 19:00'), findsOneWidget);
+        expect(find.text('电量与续航记录于 3月15日 19:55'), findsOneWidget);
         expect(_statusIcon(icon), findsOneWidget, reason: '状态图形跟随状态');
         expect(
           find.textContaining('·'),
@@ -324,6 +367,22 @@ void main() {
       expect(find.text('本月驾驶'), findsOneWidget);
       expect(tester.takeException(), isNull);
       semantics.dispose();
+    });
+
+    testWidgets('OX-U01 两类统计刷新失败时显示本地刷新时间', (tester) async {
+      var failing = false;
+      await pumpP01(
+        tester,
+        override: (request) async => http.Response(
+          '',
+          failing && request.url.path.endsWith('/stats') ? 503 : 404,
+        ),
+      );
+      failing = true;
+      await tester.drag(find.byType(RefreshIndicator), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(find.text('上次刷新 3月15日 20:00'), findsNWidgets(2));
+      expect(find.textContaining('数据截至'), findsNothing);
     });
 
     testWidgets('空期间：图表收起成一句空态，主值仍是真实零', (tester) async {

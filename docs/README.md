@@ -7,7 +7,7 @@
 | 你想做什么 | 从哪开始 |
 | --- | --- |
 | 了解产品做什么、给谁 | [product/product-brief.md](product/product-brief.md) → [product/mobile-experience.md](product/mobile-experience.md) |
-| 规划下一轮车主体验 | [ADR 0022](adr/0022-owner-experience.md) → [增量规格](specs/owner-experience.md) → [首批组合](specs/owner-experience-tickets.md#a-首批组合) |
+| 推进车主体验 | [ADR 0022](adr/0022-owner-experience.md) → [增量规格](specs/owner-experience.md) → [首批组合](specs/owner-experience-tickets.md#a-首批组合) |
 | 知道某个决定为什么这么定 | [adr/README.md](adr/README.md) |
 | 查验收条款（R/P/S/G、CL、MG、L…） | [specs/](specs/)（下表按主题分组） |
 | 看某个切片改了什么、怎么验的 | [implementation/README.md](implementation/README.md) |
@@ -33,7 +33,7 @@
 | 主题 | 规格 | 实施 tickets | 交付手册 |
 | --- | --- | --- | --- |
 | v1 主体（Spec #1 增量） | [mobile-v1.md](specs/mobile-v1.md) | — | — |
-| **车主体验（OX，待实施）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | — |
+| **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [S01 基线与时间来源](implementation/owner-experience/S01.md) |
 | 视觉系统 A「夜航」（历史） | [visual-system-a.md](specs/visual-system-a.md) | [tickets](specs/visual-system-a-tickets.md) | — |
 | 外观 v2（强调色与默认外观） | [appearance-v2.md](specs/appearance-v2.md) | [tickets](specs/appearance-v2-tickets.md) | — |
 | UI/UX 精修（R/P/S/G） | [ui-ux-refinement.md](specs/ui-ux-refinement.md) | [tickets](specs/ui-ux-refinement-tickets.md) | [delivery](specs/ui-ux-refinement-delivery.md) |

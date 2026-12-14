@@ -326,13 +326,21 @@ void main() {
         tester,
         const MileafDisclosure(label: '更多', child: Text('明细')),
       );
-      final size = tester.widget<AnimatedSize>(
+      expect(
         find.descendant(
           of: find.byType(MileafDisclosure),
           matching: find.byType(AnimatedSize),
         ),
+        findsNothing,
       );
-      expect(size.duration, Duration.zero);
+      final tile = find.byType(MileafDisclosure);
+      final collapsed = tester.getSize(tile).height;
+      await tester.tap(find.text('更多'));
+      await tester.pump();
+      expect(tester.getSize(tile).height, greaterThan(collapsed));
+      await tester.tap(find.text('更多'));
+      await tester.pump();
+      expect(tester.getSize(tile).height, collapsed);
       final opacity = tester.widget<AnimatedOpacity>(
         find.descendant(
           of: find.byType(MileafDisclosure),

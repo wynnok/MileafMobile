@@ -13,6 +13,26 @@ import 'design_components_test.dart' show pumpComponent;
 /// 因此不并在 `design_components_test.dart` 的既有分组里。
 void main() {
   group('MileafDisclosure', () {
+    testWidgets('减少动态效果时展开后可更改字号', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await pumpComponent(
+        tester,
+        const MileafDisclosure(label: '来源', child: Text('车况上次刷新时间')),
+      );
+      await tester.tap(find.text('来源'));
+      await tester.pumpAndSettle();
+      final content = find.text('车况上次刷新时间');
+      final initialHeight = tester.getSize(content).height;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(content).height, greaterThan(initialHeight));
+    });
+
     testWidgets('命中区为平台命中高度，收起时不构建内容，展开就地长出', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpComponent(

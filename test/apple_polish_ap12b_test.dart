@@ -22,7 +22,7 @@ void main() {
       expect(find.text('独立本地月窗口，逐月估算额定续航'), findsOneWidget);
       // 结论卡：月中位数 metricLg + 必要限定。
       expect(find.text('月中位数'), findsWidgets);
-      expect(find.text('根据行程记录估算，不是电池健康检测'), findsOneWidget);
+      expect(find.text('根据充电记录估算，仅供观察续航变化。'), findsOneWidget);
       // 主图卡：6/12 分段、读数头（live region）、绘图区、X 轴下图例与脚注。
       expect(find.text('6个月'), findsOneWidget);
       expect(find.text('12个月'), findsOneWidget);
@@ -113,10 +113,14 @@ void main() {
       expect(find.text('状态记录不完整（仍计入）'), findsOneWidget);
       expect(find.text('未计入'), findsOneWidget);
       // 明细默认折叠：window_id 等技术原值不在树内；展开后逐行明细在原位。
-      expect(find.textContaining('open-tail'), findsNothing);
-      await tester.tap(find.text('未计入'));
+      expect(find.text('编号 excluded'), findsNothing);
+      final excluded = find.text('未计入').hitTestable();
+      await tester.scrollUntilVisible(excluded, 300);
       await tester.pumpAndSettle();
-      expect(find.textContaining('缺少电量数据'), findsWidgets);
+      await tester.tap(excluded);
+      await tester.pumpAndSettle();
+      expect(find.text('编号 excluded'), findsOneWidget);
+      expect(find.text('未计入原因：缺少电量数据'), findsOneWidget);
       expect(find.text('加载更多停车记录'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

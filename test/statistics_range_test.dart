@@ -237,7 +237,9 @@ void main() {
     expect(find.text('满电额定续航（估算）'), findsOneWidget);
     expect(find.text('独立本地月窗口，逐月估算额定续航'), findsOneWidget);
     expect(find.text('月中位数'), findsWidgets);
-    expect(find.text('根据行程记录估算，不是电池健康检测'), findsOneWidget);
+    const source = '根据充电记录估算，仅供观察续航变化。';
+    expect(find.text(source), findsOneWidget);
+    expect(find.bySemanticsLabel('月中位数 432.0 公里，$source'), findsOneWidget);
 
     expect(find.byKey(const Key('range-observation-chart')), findsOneWidget);
     expect(find.text('日常波动范围（P10–P90）'), findsOneWidget);
@@ -260,6 +262,8 @@ void main() {
     await openRange(tester, <int>[], missing: true);
     // 缺失月不补零：结论卡给缺失口径，读数头日期带未结束标识。
     expect(find.text('暂无有效月样本'), findsOneWidget);
+    expect(find.bySemanticsLabel('暂无有效月样本，月中位数缺失'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('根据充电记录估算')), findsNothing);
     expect(find.textContaining('本月未结束'), findsOneWidget);
     await scrollToStep(tester, MileafChartGrammar.previousStep);
     await tester.tap(stepButton(MileafChartGrammar.previousStep));

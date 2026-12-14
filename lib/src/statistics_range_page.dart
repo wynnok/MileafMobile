@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'copy/dates.dart' as copy;
 import 'copy/messages.dart' as messages;
+import 'copy/observations.dart' as copy;
 import 'copy/state_feedback.dart';
 import 'copy/terms.dart' as terms;
 import 'copy/units.dart' as units;
@@ -19,6 +20,8 @@ import 'statistics_insights_page.dart';
 import 'statistics_usage_page.dart';
 import 'workspace.dart';
 import 'range_observations_contract.g.dart' as dto;
+
+const _monthlyMedian = '月中位数';
 
 class RangeObservationPage extends StatefulWidget {
   const RangeObservationPage({
@@ -200,7 +203,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
             Container(width: 16, height: 2, color: colors.accent),
             const SizedBox(width: MileafSpace.s4),
             // R03：大字下图例文字换行重排，色样固定，不横向溢出。
-            Flexible(child: Text('月中位数', style: style)),
+            Flexible(child: Text(_monthlyMedian, style: style)),
           ],
         ),
         Row(
@@ -393,11 +396,11 @@ class _RangeObservationPageState extends State<RangeObservationPage>
             hue: missingMonth ? null : MileafDataDomain.efficiency.hue,
             padding: const EdgeInsets.all(MileafSpace.cardInset),
             child: MetricBlock(
-              label: '月中位数',
+              label: _monthlyMedian,
               value: missingMonth ? null : value(chosen['median_range_km']),
               unit: 'km',
               scale: MetricValueScale.metricLg,
-              note: missingMonth ? '暂无有效月样本' : '根据行程记录估算，不是电池健康检测',
+              note: missingMonth ? '暂无有效月样本' : copy.rangeSource,
               semanticLabel: _conclusionSemantics(chosen),
             ),
           ),
@@ -574,7 +577,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
       return '暂无有效月样本，月中位数缺失';
     }
     final median = chosen['median_range_km'] as num;
-    return '月中位数 ${median.toStringAsFixed(1)} ${units.semanticsUnit('km')}，根据行程记录估算，不是电池健康检测';
+    return '月中位数 ${median.toStringAsFixed(1)} ${units.semanticsUnit('km')}，${copy.rangeSource}';
   }
 
   String _readoutSentence(Map row) {

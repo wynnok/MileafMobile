@@ -8,7 +8,7 @@ import 'copy/dates.dart' as copy;
 import 'copy/durations.dart' as copy;
 import 'copy/messages.dart' as messages;
 import 'copy/page_actions.dart' as copy_actions;
-import 'copy/state_feedback.dart' as feedback;
+import 'copy/observations.dart' as copy;
 import 'copy/terms.dart' as terms;
 import 'design/components/components.dart';
 import 'design/icons.dart';
@@ -38,6 +38,12 @@ const String _drivingObject = '驾驶数据';
 const String _chargingObject = '充电数据';
 
 /// 本页重复使用的短文案：集中声明，避免同一句话在页面里各写一份。
+const String _positionTime = '位置数据时间';
+const String _stateTime = '状态开始时间';
+const String _referenceUnavailable = '参照暂不可用';
+const String _referenceLoading = '读取参照中';
+const String _comparisonUnconfirmed = '数据口径未确认，暂不比较';
+const String _missingCostNote = '未记录的费用不等于免费。';
 const String _unknown = '未知';
 const String _retry = '重试';
 const String _switchMetric = '可切换其他指标';
@@ -538,15 +544,18 @@ class _OverviewPageState extends State<OverviewPage>
     }
   }
 
-  String timestamp(DateTime? time) => time == null
-      ? _unknown
-      : workspace.calendar!.local(time).toString().split('.').first;
-
   /// CP04「页面不得自拼」：记录行的时间走共享格式化器（DF5 + DF1）。
   String _shortStamp(DateTime? time) {
     if (time == null) return '未知时间';
     return copy.formatDayTime(workspace.calendar!.local(time), _todayWall);
   }
+
+  String? _lastRefresh(CachedResult? cached) => cached == null
+      ? null
+      : copy.lastRefreshLine(
+          workspace.calendar!.local(cached.checkedAt),
+          _todayWall,
+        );
 
   String number(num? value, String unit, {int decimals = 0}) =>
       value == null ? '—' : '${grouped(value, decimals: decimals)} $unit';
@@ -603,8 +612,7 @@ class _OverviewPageState extends State<OverviewPage>
     final colors = context.colors;
     final type = context.type;
     final large = MileafLayout.largeText(context);
-    // 字号一变大（>100%）就把状态行与今日三项改成可折的排版：R21.5 要求先收列，
-    // 而不是把单位或新鲜度截断成「11....」「今天 19:…」。
+    // R21.5：今日三项随字号收列，状态行按可用宽度换行。
     final reflow =
         large || MediaQuery.textScalerOf(context).scale(14) > _reflowScaleFloor;
     final charging = d.state?.value == 'charging';
@@ -620,17 +628,17 @@ class _OverviewPageState extends State<OverviewPage>
     final energy = MileafDataDomain.energy.hue;
     final statusColor = charging ? energy.strong(colors) : colors.heroMuted;
     final statusText = _stateLabel;
-    // 数据陈旧与否由状态行尾的新鲜度读法（DF7/DF5）承载，不再另起一行重复。
     final power = charging && d.chargingPowerKw != null
         ? '${d.chargingPowerKw!.toStringAsFixed(1)} kW'
         : null;
-    final ago = since == null
-        ? null
-        : copy.formatRelative(
-            workspace.calendar!.local(since),
-            workspace.calendar!.local(workspace.session.now()),
-          );
-    // 状态行的四个部件只建一次：100% 时排成一行，大字时新鲜度换行（见下）。
+    final now = _todayWall;
+    final sample = d.freshness.lastPositionAt;
+    final recorded = copy.batteryRecordLine(
+      hasLevel: d.battery?.level != null,
+      hasRange: d.battery?.rangeKm != null,
+      recordedAt: sample == null ? null : workspace.calendar!.local(sample),
+      today: now,
+    );
     final glyph = statusKind == null
         ? null
         : Padding(
@@ -653,15 +661,7 @@ class _OverviewPageState extends State<OverviewPage>
             overflow: TextOverflow.ellipsis,
             style: type.subheadline.copyWith(color: colors.heroText),
           );
-    final agoWidget = ago == null
-        ? null
-        : Text(
-            ago,
-            maxLines: 1,
-            textAlign: TextAlign.end,
-            overflow: TextOverflow.ellipsis,
-            style: type.footnote.copyWith(color: colors.heroFaint),
-          );
+    final timeStyle = type.footnote.copyWith(color: colors.heroFaint);
     final rangeLabel = switch (d.battery?.rangeKind) {
       'rated' => '额定续航',
       'ideal' => '理想续航',
@@ -684,6 +684,7 @@ class _OverviewPageState extends State<OverviewPage>
           '$rangeLabel，非实时',
           style: type.subheadline.copyWith(color: colors.heroMuted),
         ),
+        if (recorded != null) Text(recorded, style: timeStyle),
       ],
     );
     final arc = d.battery?.level == null
@@ -752,54 +753,30 @@ class _OverviewPageState extends State<OverviewPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // R31/R26：状态、功率、新鲜度是三件事，不用「·」拼接。大字时
-              // 新鲜度换到下一行，避免 200% 下三项被打成「充电 中 / 11.... / 今天 …」。
-              if (reflow)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (glyph != null) ...[
-                          glyph,
-                          const SizedBox(width: MileafSpace.s8),
-                        ],
-                        Expanded(child: statusWidget),
-                        if (powerWidget != null) ...[
-                          const SizedBox(width: MileafSpace.s8),
-                          powerWidget,
-                        ],
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: MileafSpace.s8,
+                runSpacing: MileafSpace.s4,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (glyph != null) ...[
+                        glyph,
+                        const SizedBox(width: MileafSpace.s8),
                       ],
+                      statusWidget,
+                    ],
+                  ),
+                  ?powerWidget,
+                  if (since != null)
+                    Text(
+                      copy.stateSince(workspace.calendar!.local(since), now),
+                      style: timeStyle,
                     ),
-                    if (agoWidget != null) ...[
-                      const SizedBox(height: MileafSpace.s4),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: agoWidget,
-                      ),
-                    ],
-                  ],
-                )
-              else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (glyph != null) ...[
-                      glyph,
-                      const SizedBox(width: MileafSpace.s8),
-                    ],
-                    Expanded(child: statusWidget),
-                    if (powerWidget != null) ...[
-                      const SizedBox(width: MileafSpace.s8),
-                      Flexible(child: powerWidget),
-                    ],
-                    if (agoWidget != null) ...[
-                      const SizedBox(width: MileafSpace.s8),
-                      Flexible(child: agoWidget),
-                    ],
-                  ],
-                ),
+                ],
+              ),
               const SizedBox(height: MileafSpace.s4),
               if (large) ...[
                 range,
@@ -941,14 +918,14 @@ class _OverviewPageState extends State<OverviewPage>
     final window = _compareName;
     if (requested.previous == null) return null;
     if (comparison == null) {
-      if (comparing) return (text: '读取参照中', label: null, up: null);
+      if (comparing) return (text: _referenceLoading, label: null, up: null);
       if (comparisonError != null) {
-        return (text: '参照暂不可用', label: window, up: null);
+        return (text: _referenceUnavailable, label: window, up: null);
       }
       return null;
     }
     if (!identical(comparisonRange, requested) || comparisonError != null) {
-      return (text: '参照暂不可用', label: window, up: null);
+      return (text: _referenceUnavailable, label: window, up: null);
     }
     final previous = comparison!.totals.distanceKm;
     if (previous == 0) return (text: '基期为 0', label: window, up: null);
@@ -1034,8 +1011,8 @@ class _OverviewPageState extends State<OverviewPage>
     final delta = _mileageDelta;
     final name = _compareName;
     if (delta == null) return '$name数据不足，暂不比较';
-    if (delta.text == '读取参照中') return '正在读取$name';
-    if (delta.text == '参照暂不可用') return '暂时无法比较';
+    if (delta.text == _referenceLoading) return '正在读取$name';
+    if (delta.text == _referenceUnavailable) return '暂时无法比较';
     if (delta.text == '基期为 0') return '$name为 0，无法比较';
     if (delta.text == '持平') return '与$name持平';
     if (delta.up == true) return '比$name多 ${delta.text}';
@@ -1199,7 +1176,7 @@ class _OverviewPageState extends State<OverviewPage>
             : '$label $range，${amount(previous)}';
         final referenceSemantic = '${range ?? label} ${amount(previous)}';
         if (!comparable) {
-          note = '数据口径未确认，暂不比较';
+          note = _comparisonUnconfirmed;
           semantic = '$semantic\n$referenceSemantic\n$note';
         } else {
           // CP03/CP11：差异写进句子里说「多 / 少」，不用「差 +」这种符号写法。
@@ -1266,7 +1243,7 @@ class _OverviewPageState extends State<OverviewPage>
       // 唯一朗读来源（live region），页面不再自排读数块。
       readout: (index) => point(index).semantic,
       controls: _metricTabs(),
-      note: metric == _Metric.cost ? '未记录的费用不等于免费。' : null,
+      note: metric == _Metric.cost ? _missingCostNote : null,
     );
   }
 
@@ -1738,7 +1715,7 @@ class _OverviewPageState extends State<OverviewPage>
       message = '电耗样本不足，暂不作区间比较';
     } else if (!_comparisonComparable) {
       // 参照口径不可比时不造句，和图表读数头用同一句口径说明（CP02、CP11）。
-      message = '数据口径未确认，暂不比较';
+      message = _comparisonUnconfirmed;
     } else {
       final delta = current.consumptionWhKmNet! - prior.consumptionWhKmNet!;
       final name = _compareName;
@@ -1831,7 +1808,7 @@ class _OverviewPageState extends State<OverviewPage>
         note: [
           '电耗与估算耗电按续航差和车辆效率估算。',
           if (driving != null) '毛电耗为区间充入电池能量÷驾驶里程，受补能时点影响，不是网侧电耗。',
-          if (charging != null) '未记录的费用不等于免费。',
+          if (charging != null) _missingCostNote,
           if (charging != null) 'AC/DC 仅含已知分类，不代表全部充电；充入均价按充入电池的电量计，仅含有费用的充电。',
           '估算结果只描述数值差异，不推断原因。',
         ].join(''),
@@ -1860,28 +1837,23 @@ class _OverviewPageState extends State<OverviewPage>
       ),
       MileafDataNoteGroup(
         category: DataNoteCategory.source,
-        note: [
-          '数据生成于 ${timestamp(result?.checkedAt)}。',
-          '本期与对比分别生成，非同时快照。',
-        ].join(''),
+        note: copy.summarySource(_precise(result?.checkedAt)),
       ),
       MileafDataNoteGroup(
         category: DataNoteCategory.technical,
         copyable: true,
         note: [
           if (d != null) ...[
-            // CP02 对照表：车辆与数据 → 车辆信息；位置采样完整时间 → 位置数据时间；
-            // 最近状态区间起始 → 状态开始时间；校验时间 → 数据生成时间。
             '车辆信息 ${d.vehicle.name}，${d.vehicle.model}，尾号 ${d.vehicle.vinSuffix}',
             // R30.3 内容不删：当前状态段的起始时刻与 freshness.last_state_at 是两个
             // 不同的原始值（fixture 里相差 12 小时），各占一行。
             '当前状态起始 ${_precise(d.state?.since)}',
-            '位置数据时间 ${_precise(d.freshness.lastPositionAt)}',
-            '状态开始时间 ${_precise(d.freshness.lastStateAt)}',
+            '$_positionTime ${_precise(d.freshness.lastPositionAt)}',
+            '$_stateTime ${_precise(d.freshness.lastStateAt)}',
             '里程表 ${number(d.odometerKm, 'km', decimals: 1)}',
             '固件 ${d.firmware?.version ?? _unknown}',
           ],
-          '数据生成时间 ${_precise(result?.checkedAt)}',
+          '${copy.lastRefresh} ${_precise(result?.checkedAt)}',
           if (ranges['driving']?.current case final window?)
             '本期 ${_precise(window.from)}–${_precise(window.to)}',
           if (comparisonRange?.previous case final window?)
@@ -1997,11 +1969,7 @@ class _OverviewPageState extends State<OverviewPage>
                       InlineBanner(
                         message: error!,
                         tone: BannerTone.error,
-                        // MG09 时间要素：显示的仍是截至该时刻的缓存车况
-                        //（state_feedback 共享构造，页面不写时间字面量）。
-                        statusLine: result == null
-                            ? null
-                            : feedback.dataAsOfLine(result!.checkedAt),
+                        statusLine: _lastRefresh(result),
                         actionLabel: _retry,
                         actionSemanticLabel: copy_actions.retryOverview,
                         onAction: () => loadSummary(force: true),
@@ -2021,11 +1989,7 @@ class _OverviewPageState extends State<OverviewPage>
                       InlineBanner(
                         message: errors['driving']!,
                         tone: BannerTone.error,
-                        statusLine: results['driving'] == null
-                            ? null
-                            : feedback.dataAsOfLine(
-                                results['driving']!.checkedAt,
-                              ),
+                        statusLine: _lastRefresh(results['driving']),
                         actionLabel: _retry,
                         actionSemanticLabel: copy_actions.retryDrivingData,
                         onAction: () => loadStats('driving', force: true),
@@ -2034,11 +1998,7 @@ class _OverviewPageState extends State<OverviewPage>
                       InlineBanner(
                         message: errors['charging']!,
                         tone: BannerTone.error,
-                        statusLine: results['charging'] == null
-                            ? null
-                            : feedback.dataAsOfLine(
-                                results['charging']!.checkedAt,
-                              ),
+                        statusLine: _lastRefresh(results['charging']),
                         actionLabel: _retry,
                         actionSemanticLabel: copy_actions.retryChargingData,
                         onAction: () => loadStats('charging', force: true),
@@ -2180,9 +2140,10 @@ class _MetaPageState extends State<MetaPage> with WidgetsBindingObserver {
       '兼容范围 tested=${d.tested}', // copy-guard: technical
       'Schema 检查 schema_ok=${d.schemaOk}', // copy-guard: technical
       '源单位 ${d.sourceUnitOfLength}，数值单位 ${d.units}', // copy-guard: technical
-      if (result case final value?) '数据生成时间 ${_precise(value.checkedAt)}',
-      '位置数据时间 ${_precise(d.freshness.lastPositionAt)}',
-      '状态开始时间 ${_precise(d.freshness.lastStateAt)}',
+      if (result case final value?)
+        '${copy.lastRefresh} ${_precise(value.checkedAt)}',
+      '$_positionTime ${_precise(d.freshness.lastPositionAt)}',
+      '$_stateTime ${_precise(d.freshness.lastStateAt)}',
     ].join('\n'),
   );
 

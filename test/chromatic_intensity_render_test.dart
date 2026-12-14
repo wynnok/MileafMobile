@@ -33,8 +33,11 @@ void main() {
     await loadRenderFonts(cjkFontPath: fontPath);
   });
 
-  testWidgets('四页首屏对照样张', (tester) async {
-    tester.view.physicalSize = const Size(390, 844);
+  const matrix = bool.fromEnvironment('MILEAF_ROOT_MATRIX');
+  Future<void> render(WidgetTester tester, int width, int scale) async {
+    tester.view.physicalSize = Size(width.toDouble(), 844);
+    tester.platformDispatcher.textScaleFactorTestValue = scale.toDouble();
+    final folder = matrix ? '$output/$width-$scale' : output;
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -87,8 +90,9 @@ void main() {
         await saveRenderPng(
           tester,
           find.byKey(boundary),
-          '$output/$page-${brightness.name}.png',
+          '$folder/$page-${brightness.name}.png',
         );
+        if (matrix) continue;
         if (page == '概览') {
           final scroll = tester.state<ScrollableState>(
             find.byType(Scrollable).last,
@@ -122,11 +126,21 @@ void main() {
           await saveRenderPng(
             tester,
             find.byKey(boundary),
-            '$output/$page-滚动-${brightness.name}.png',
+            '$folder/$page-滚动-${brightness.name}.png',
           );
         }
         expect(tester.takeException(), isNull);
       }
     }
-  }, skip: output.isEmpty);
+  }
+
+  for (final width in matrix ? [360, 390] : [390]) {
+    for (final scale in matrix ? [1, 2] : [1]) {
+      testWidgets(
+        '四页首屏对照样张 $width × $scale',
+        (tester) => render(tester, width, scale),
+        skip: output.isEmpty,
+      );
+    }
+  }
 }
