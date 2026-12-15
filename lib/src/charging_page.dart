@@ -7,6 +7,7 @@ import 'copy/dates.dart' as copy;
 import 'copy/durations.dart' as copy;
 import 'copy/page_actions.dart' as copy_actions;
 import 'copy/records.dart' as records;
+import 'copy/missing_costs.dart' as cost_copy;
 import 'copy/messages.dart' as messages;
 import 'copy/state_feedback.dart' as state_feedback;
 import 'copy/terms.dart' as terms;
@@ -132,6 +133,12 @@ class _ChargingPageState extends State<ChargingPage>
   String searchTerm = '', chargeType = 'all', costStatus = 'all';
   String sort = 'ended_desc';
   String? locationId;
+
+  /// 账目卡缺费入口派生的列表视图：只改列表条件（费用未知），统计口径、
+  /// 期间、地点、类型与归期都沿用当前窗口，返回时账目无需重取。
+  bool missingOnly = false;
+  StatisticsWindow? _missingWindow;
+  double? _ledgerOffset;
   // Keep the query bound to the tapped bucket, including a partial last day.
   StatisticsWindow? selectedDay;
   int chartMetric = 0;
@@ -216,6 +223,8 @@ class _ChargingPageState extends State<ChargingPage>
     final reset = owner != _owner || vehicle != _vehicle;
     _owner = owner;
     _vehicle = vehicle;
+    _missingWindow = null;
+    _ledgerOffset = null;
     if (_zone != workspace.calendar?.identifier) {
       _zone = workspace.calendar?.identifier;
       chartDayAt = null;
@@ -252,6 +261,7 @@ class _ChargingPageState extends State<ChargingPage>
       expandedAvailable = false;
       costSupported = false;
       recordsOnly = false;
+      missingOnly = false;
       capabilityChecked = false;
       locationId = null;
       locationName = null;
@@ -277,6 +287,7 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   void interval() {
+    if (missingOnly && _missingWindow != null) return;
     if (chartBasis != null) {
       from = widget.initialEntry!.from;
       to = widget.initialEntry!.to;
@@ -372,6 +383,9 @@ class _ChargingPageState extends State<ChargingPage>
       selectedDay = null;
       if (!available) {
         recordsOnly = false;
+        missingOnly = false;
+        _missingWindow = null;
+        _ledgerOffset = null;
         locationId = null;
         locationName = null;
         search.clear();
@@ -391,10 +405,19 @@ class _ChargingPageState extends State<ChargingPage>
     }
   }
 
-  Map<String, String> get queryFilters => {
+  /// 列表条件里的费用口径。缺费视图由账目卡的覆盖数派生，只改写列表条件；
+  /// [queryFilters]（统计、地点、进行中）仍按用户选定的口径。
+  String get _listCostStatus => missingOnly ? 'unknown' : costStatus;
+
+  /// 列表与统计只差费用条件这一个字段；两者共用一条拼装，避免口径漂移。
+  Map<String, String> get listFilters => _filters(cost: _listCostStatus);
+
+  Map<String, String> get queryFilters => _filters(cost: costStatus);
+
+  Map<String, String> _filters({required String cost}) => {
     if (expandedAvailable && searchTerm.isNotEmpty) 'query': searchTerm,
     if (expandedAvailable && chargeType != 'all') 'charging_type': chargeType,
-    if (expandedAvailable && costStatus != 'all') 'cost_status': costStatus,
+    if (expandedAvailable && cost != 'all') 'cost_status': cost,
     if (expandedAvailable && locationId != null) 'location_id': locationId!,
   };
 
@@ -402,12 +425,14 @@ class _ChargingPageState extends State<ChargingPage>
       searchTerm.isNotEmpty ||
       chargeType != 'all' ||
       costStatus != 'all' ||
-      locationId != null;
+      locationId != null ||
+      missingOnly;
 
   void clearFilters() {
     search.clear();
     chargeType = 'all';
     costStatus = 'all';
+    missingOnly = false;
     locationId = null;
     locationName = null;
     sort = 'ended_desc';
@@ -423,21 +448,24 @@ class _ChargingPageState extends State<ChargingPage>
   };
 
   Map<String, String> listQuery({String? cursor}) {
+    final window = missingOnly ? _missingWindow : selectedDay;
     return {
-      'from': (selectedDay?.from ?? from).toIso8601String(),
-      'to': (selectedDay?.to ?? to).toIso8601String(),
+      'from': (window?.from ?? from).toIso8601String(),
+      'to': (window?.to ?? to).toIso8601String(),
       'limit': '20',
       if (expandedAvailable) ...{
         'tz': workspace.calendar!.identifier,
         'time_basis': chartBasis ?? 'ended_at',
         'sort': chartBasis == 'started_at' ? 'started_desc' : sort,
-        ...queryFilters,
+        ...listFilters,
       },
       'cursor': ?cursor,
     };
   }
 
   void applyFilters({StatisticsSelection? dates}) {
+    _ledgerOffset = null;
+    if (dates != null || !missingOnly) _missingWindow = null;
     final force = dates?.period == StatisticsPeriod.custom;
     setState(() {
       if (dates == null) {
@@ -650,7 +678,7 @@ class _ChargingPageState extends State<ChargingPage>
       'kind': 'charging',
       'bucket': 'day',
       'from': from.toIso8601String(),
-      'to': to.toIso8601String(),
+      'to': (missingOnly ? _missingWindow?.to ?? to : to).toIso8601String(),
       'tz': workspace.calendar!.identifier,
       if (useExpanded) 'time_basis': 'ended_at',
       ...queryFilters,
@@ -1055,6 +1083,62 @@ class _ChargingPageState extends State<ChargingPage>
     });
   }
 
+  /// 同一完整统计下的未记录费用次数：已完成的充电次数减去有费用记录的次数。
+  /// 0 元是真实的已记录费用，进行中的充电不在已完成次数里；没有可靠统计时
+  /// 返回 null，绝不猜数量。
+  int? get _missingCosts {
+    if (!expandedAvailable || chartBasis != null) return null;
+    // 只有「全部费用」口径的账目卡拥有该期间的完整覆盖数。
+    if (costStatus != 'all') return null;
+    final stats = expandedStats;
+    if (stats == null) return null;
+    final echo = stats.query;
+    final filters = echo.filters;
+    final applied = queryFilters;
+    final end = echo.to;
+    if (echo.timeBasis != 'ended_at' ||
+        echo.tz != workspace.calendar?.identifier ||
+        echo.from != from ||
+        end == null ||
+        !end.isAfter(from) ||
+        end.isAfter(to) ||
+        filters.costStatus != null ||
+        filters.chargingType != applied['charging_type'] ||
+        filters.locationId != applied['location_id'] ||
+        (filters.query ?? '') !=
+            searchTerm.trim().replaceAll(RegExp(r'\s+'), ' ') ||
+        stats.totals.costKnownSessions < 0) {
+      return null;
+    }
+    final count = stats.totals.sessions - stats.totals.costKnownSessions;
+    return count > 0 ? count : null;
+  }
+
+  /// 账目卡缺费入口：只换列表条件，期间、地点、类型与归期沿用当前窗口；
+  /// 统计不重取，返回时账目卡与「最近充电」原样恢复。
+  void _openMissingCosts() {
+    final stats = expandedStats;
+    if (missingOnly || stats == null || _missingCosts == null) return;
+    _ledgerOffset = scroll.hasClients ? scroll.offset : 0;
+    _missingWindow = StatisticsWindow(
+      from,
+      to,
+      'day',
+    ).capped(stats.query.from, stats.query.to);
+    setState(() {
+      missingOnly = true;
+      recordsOnly = true;
+      next = null;
+      matchedSessions = null;
+      items.clear();
+      loaded = false;
+      loadedPages = 0;
+      listRange = null;
+    });
+    scrollToTop();
+    load();
+  }
+
   /// P03 账目卡：已记录费用（metricLg）+ 覆盖句 + 币种注。三格（充入电量 /
   /// 充入均价 / 充电时长）按 §6 退让阶梯第 4 步移到每日充电图之后（见
   /// [_accountCellsCard]）；充入均价的口径限定语随格就近出现（CP08）。
@@ -1104,6 +1188,20 @@ class _ChargingPageState extends State<ChargingPage>
                   Text(
                     note,
                     style: type.footnote.copyWith(color: colors.textMuted),
+                  ),
+                ],
+                if (_missingCosts case final count?) ...[
+                  const SizedBox(height: MileafSpace.s8),
+                  MileafDataRow(
+                    key: const ValueKey('charging-missing-costs'),
+                    // 行首钱包是「费用」这个数据身份（icons.dart 语义表），
+                    // 也是全站费用补录入口的字形（visual-hierarchy.md:95）；
+                    // 这里只用于进入缺费列表，不承载提交动作。
+                    icon: MileafActionIcon.addCost,
+                    title: cost_copy.missingCostsCount(count),
+                    semanticLabel: cost_copy.missingCostsAction(count),
+                    showChevron: true,
+                    onTap: _openMissingCosts,
                   ),
                 ],
               ],
@@ -1608,8 +1706,11 @@ class _ChargingPageState extends State<ChargingPage>
           ),
           MileafPullDown<String>(
             label: '费用',
-            value: costStatus,
+            // 缺费视图由账目卡派生，小胶囊显示它当前的列表口径；选「未知」
+            // 之外的任何费用条件（含「全部费用」）都视为离开缺费视图。
+            value: _listCostStatus,
             onChanged: (value) {
+              missingOnly = false;
               costStatus = value;
               applyFilters();
             },
@@ -1656,19 +1757,51 @@ class _ChargingPageState extends State<ChargingPage>
   /// 进入后顶部是一条二级导航（返回 + 标题「全部充电记录」），返回时沿用
   /// 原有的「退出日筛选」行为。
   void _toggleRecords({required bool open}) {
-    final returning = recordsOnly;
-    setState(() => recordsOnly = open);
-    scrollToTop();
-    if (returning && !open && selectedDay != null) showDay(null);
+    final leaving = recordsOnly && !open;
+    final leavingMissing = leaving && missingOnly;
+    setState(() {
+      recordsOnly = open;
+      if (!open) {
+        missingOnly = false;
+        _missingWindow = null;
+      }
+      if (leavingMissing) {
+        next = null;
+        matchedSessions = null;
+        items.clear();
+        loaded = false;
+        loadedPages = 0;
+      }
+    });
+    final restore = leavingMissing ? _ledgerOffset : null;
+    _ledgerOffset = null;
+    if (restore == null) {
+      scrollToTop();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !scroll.hasClients ||
+            recordsOnly ||
+            revision != workspace.revision) {
+          return;
+        }
+        scroll.jumpTo(restore.clamp(0.0, scroll.position.maxScrollExtent));
+      });
+    }
+    if (leaving && selectedDay != null) {
+      showDay(null);
+    } else if (leavingMissing) {
+      // 缺费视图的列表条件不会随返回自动消失，必须重取默认列表。
+      load();
+    }
   }
 
   Widget _periodRow() {
     final zone = workspace.calendar!;
-    final range = StatisticsWindow(
-      from,
-      to,
-      'day',
-    ).range(zone, workspace.session.now());
+    final window =
+        (missingOnly ? _missingWindow : null) ??
+        StatisticsWindow(from, to, 'day');
+    final range = window.range(zone, workspace.session.now());
     if (chartBasis != null && range != null) {
       final label = records.recordPeriod(
         widget.initialEntry!.sourceMetric,
@@ -2218,7 +2351,11 @@ class _ChargingPageState extends State<ChargingPage>
                 Padding(
                   padding: const EdgeInsets.only(bottom: MileafSpace.s4),
                   child: MileafNavigationRow(
-                    title: const Text('全部充电记录'),
+                    title: Text(
+                      missingOnly
+                          ? cost_copy.missingCostsTitle
+                          : cost_copy.allChargeRecords,
+                    ),
                     onBack: () => _toggleRecords(open: false),
                   ),
                 ),
@@ -2273,9 +2410,9 @@ class _ChargingPageState extends State<ChargingPage>
                                   color: colors.textMuted,
                                 ),
                               ),
-                            if (costStatus != 'all')
+                            if (costStatus != 'all' || missingOnly)
                               Text(
-                                '费用：${switch (costStatus) {
+                                '费用：${switch (_listCostStatus) {
                                   'known' => '已知',
                                   'unknown' => '未知',
                                   _ => '为零',
@@ -2327,7 +2464,7 @@ class _ChargingPageState extends State<ChargingPage>
                         actionSemanticLabel: copy_actions.retryCapabilities,
                         onAction: () => loadCapability(force: true),
                       ),
-                    if (activeError != null)
+                    if (!missingOnly && activeError != null)
                       InlineBanner(
                         message: activeError!,
                         tone: BannerTone.error,
@@ -2335,7 +2472,8 @@ class _ChargingPageState extends State<ChargingPage>
                         actionSemanticLabel: copy_actions.retryChargingActive,
                         onAction: () => loadActive(force: true),
                       ),
-                    if (activeConfirmed &&
+                    if (!missingOnly &&
+                        activeConfirmed &&
                         activeItems.isNotEmpty &&
                         (!recordsOnly || selectedDay == null))
                       Padding(
@@ -2419,6 +2557,17 @@ class _ChargingPageState extends State<ChargingPage>
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (chartBasis == null) filterControls(),
+                      if (missingOnly)
+                        if (_missingCosts case final count?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: MileafSpace.s8),
+                            child: Text(
+                              cost_copy.missingCostsRemaining(count),
+                              style: type.footnote.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ),
                       if (selectedDay != null)
                         Padding(
                           padding: const EdgeInsets.only(top: MileafSpace.s8),
@@ -2587,12 +2736,22 @@ class _ChargingPageState extends State<ChargingPage>
       ),
     );
     final bar = widget.topBar;
-    if (bar == null) return MileafContent(child: content);
-    return Column(
-      children: [
-        bar,
-        Expanded(child: MileafContent(child: content)),
-      ],
+    final page = MileafContent(child: content);
+    return PopScope<Object?>(
+      canPop: !missingOnly || !readingActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && missingOnly && readingVisible) {
+          _toggleRecords(open: false);
+        }
+      },
+      child: bar == null
+          ? page
+          : Column(
+              children: [
+                bar,
+                Expanded(child: page),
+              ],
+            ),
     );
   }
 }

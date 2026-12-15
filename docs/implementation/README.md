@@ -12,6 +12,8 @@
 | [车主体验 S02](owner-experience/S02.md) | OX-A02 四根页期间选择、实际区间与归期，含第二轮联合复核 |
 | [车主体验 S03](owner-experience/S03.md) | OX-A05 Server 0.4.0 只读契约冻结、能力判断与读取接口 |
 | [车主体验 S04](owner-experience/S04.md) | OX-A03 查当天，图表选点、跨页查询与阅读恢复 |
+| [车主体验 S05](owner-experience/S05.md) | OX-A04 缺费查询、单笔补录与返回恢复 |
+| [车主体验 S06](owner-experience/S06.md) | OX-A06 电量历史、断点与系列切换，含 S07、S08 交接 |
 | [final-verification.md](final-verification.md) | v1 本地交付与最终验证（门禁表、产物摘要、未通过的外部验收） |
 | [acceptance.md](acceptance.md) | 验收矩阵与响应复验 |
 | [code-review.md](code-review.md) | implement-spec 两轴审查与修复记录 |

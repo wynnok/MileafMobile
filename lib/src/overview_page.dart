@@ -9,6 +9,7 @@ import 'copy/durations.dart' as copy;
 import 'copy/messages.dart' as messages;
 import 'copy/page_actions.dart' as copy_actions;
 import 'copy/observations.dart' as copy;
+import 'copy/battery.dart' as battery_copy;
 import 'copy/terms.dart' as terms;
 import 'design/components/components.dart';
 import 'design/icons.dart';
@@ -26,6 +27,8 @@ import 'overview_contract.g.dart' as dto;
 import 'performance_trace.dart';
 import 'statistics_period.dart';
 import 'overview_period.dart';
+import 'battery_history_page.dart';
+import 'owner_reads.dart' show OwnerFeature, ownerFeatures;
 import 'workspace.dart';
 import 'reading_scope.dart';
 import 'record_drill.dart';
@@ -95,6 +98,7 @@ class _OverviewPageState extends State<OverviewPage>
   int capabilitySequence = 0;
   bool pairedAvailable = false, coverageAvailable = false;
   bool chargeRecordsAvailable = false;
+  bool batteryHistoryAvailable = false;
   String? capabilityError;
   stats.DrivingStats? driving;
   charge.ChargingStats? charging;
@@ -166,6 +170,8 @@ class _OverviewPageState extends State<OverviewPage>
             charging is Map &&
             charging['contract_version'] == 'charging-experience-v1' &&
             charging['fields'] is Map;
+        batteryHistoryAvailable = ownerFeatures(result.body)
+            .contains(OwnerFeature.batteryHistory);
         capabilityError = null;
       });
     } catch (_) {
@@ -173,6 +179,7 @@ class _OverviewPageState extends State<OverviewPage>
           request == capabilitySequence &&
           workspace.session.isCurrent(owner)) {
         chargeRecordsAvailable = false;
+        batteryHistoryAvailable = false;
         setState(() => capabilityError = '部分新数据暂不可用，已按基础数据显示');
       }
     }
@@ -688,6 +695,27 @@ class _OverviewPageState extends State<OverviewPage>
       'ideal' => '理想续航',
       _ => '续航口径未知',
     };
+    // S06：历史入口只在站点声明 battery_history 时出现。为了不改变首屏预算，
+    // 入口是车况卡内「续航口径 / 记录时间」行尾的一枚文字动作，行高不变；
+    // 电量仪表整体也可点，读屏与大字用户不必精确命中文字。
+    Widget historyEntry() => Padding(
+      padding: const EdgeInsets.only(left: MileafSpace.s8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            battery_copy.historyTitle,
+            style: type.footnote.copyWith(color: colors.heroText),
+          ),
+          const SizedBox(width: MileafSpace.inline2),
+          MileafIcon(
+            MileafIconName.chevron,
+            size: MileafIconMetrics.inline,
+            color: colors.heroMuted,
+          ),
+        ],
+      ),
+    );
     final range = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -701,9 +729,16 @@ class _OverviewPageState extends State<OverviewPage>
             onHero: true,
           ),
         const SizedBox(height: MileafSpace.s4),
-        Text(
-          '$rangeLabel，非实时',
-          style: type.subheadline.copyWith(color: colors.heroMuted),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$rangeLabel，非实时',
+                style: type.subheadline.copyWith(color: colors.heroMuted),
+              ),
+            ),
+            if (batteryHistoryAvailable) historyEntry(),
+          ],
         ),
         if (recorded != null) Text(recorded, style: timeStyle),
       ],
@@ -799,18 +834,24 @@ class _OverviewPageState extends State<OverviewPage>
                 ],
               ),
               const SizedBox(height: MileafSpace.s4),
-              if (large) ...[
-                range,
-                const SizedBox(height: MileafSpace.s12),
-                Align(alignment: Alignment.centerRight, child: arc),
-              ] else
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: range),
-                    arc,
-                  ],
-                ),
+              _gauge(
+                child: large
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          range,
+                          const SizedBox(height: MileafSpace.s12),
+                          Align(alignment: Alignment.centerRight, child: arc),
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(child: range),
+                          arc,
+                        ],
+                      ),
+              ),
               const SizedBox(height: MileafSpace.s8),
               Divider(
                 height: 1,
@@ -824,6 +865,21 @@ class _OverviewPageState extends State<OverviewPage>
         ),
       ],
     );
+  }
+
+  /// S06：电量仪表与「电量历史」文字共享一个可点区域；能力关闭时原样返回。
+  Widget _gauge({required Widget child}) {
+    if (!batteryHistoryAvailable) return child;
+    return InkWell(
+      key: const ValueKey('overview-battery-history-entry'),
+      onTap: _openBatteryHistory,
+      borderRadius: BorderRadius.circular(MileafRadius.sm),
+      child: child,
+    );
+  }
+
+  void _openBatteryHistory() {
+    openBatteryHistory(context, workspace);
   }
 
   Widget _heroSkeleton() => _statusSurface(

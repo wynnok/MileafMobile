@@ -2,7 +2,7 @@
 
 2026-12-14 · [ADR 0022](../adr/0022-owner-experience.md) · [实施票据](owner-experience-tickets.md) · [接口对照](../product/api-capabilities.md)
 
-**范围已确认。** OX-U01、U02、U03 和首批只读数据层已本地实施，进度见[票据](owner-experience-tickets.md)。基线为 Mobile `0.1.3+4`（`6e54f71`）。本页只写相对 [v1](mobile-v1.md) 的增量。条款统一加 `OX-` 前缀，保留讨论中的功能 F、体验 U、视觉 V 编号，避免与首版 V01 等重名。首批为实施目标，后续条款列出验收下限，待定参数随对应票据补入本页。
+**范围已确认。** OX-U01、U02、U03、U05、首批只读数据层和 F01 电量曲线已本地实施，活动联动留给 A07，进度见[票据](owner-experience-tickets.md)。基线为 Mobile `0.1.3+4`（`6e54f71`）。本页只写相对 [v1](mobile-v1.md) 的增量。条款统一加 `OX-` 前缀，保留讨论中的功能 F、体验 U、视觉 V 编号，避免与首版 V01 等重名。首批为实施目标，后续条款列出验收下限，待定参数随对应票据补入本页。
 
 ## 1 共用验收
 
