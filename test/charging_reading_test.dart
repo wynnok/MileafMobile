@@ -1002,8 +1002,15 @@ void main() {
   });
 
   testWidgets('选日与阅读位置在 Tab 往返后保留', (tester) async {
-    final site = LedgerSite()..maxAge = 300;
-    await openLedger(tester, site);
+    final site = LedgerSite()
+      ..maxAge = 300
+      ..windowBuckets = true;
+    site.records
+      ..clear()
+      ..add(LedgerRecord(36, '2026-03-30T01:00:00Z', '2026-03-30T02:00:00Z'));
+    var zone = 'UTC';
+    var now = DateTime.utc(2026, 3, 30, 10);
+    await openLedger(tester, site, zone: () => zone, now: () => now);
     await tester.scrollUntilVisible(
       find.text('每日充电').hitTestable(),
       200,
@@ -1018,6 +1025,7 @@ void main() {
     await tester.tap(find.text('查看这一天的充电'));
     await tester.pumpAndSettle();
     expect(find.textContaining('只看 3月30日结束的充电'), findsOneWidget);
+    expect(find.byKey(const ValueKey('charge-36')), findsOneWidget);
     await tester.tap(find.text('概览').last);
     await tester.pumpAndSettle();
     site.reads.clear();
@@ -1035,6 +1043,26 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('查看完整区间'), findsOneWidget);
+    // The selected bucket ends at the original 10:00 even after the TTL
+    // expires. A parallel aggregate refresh must not move the cursor boundary.
+    now = DateTime.utc(2026, 3, 30, 13);
+    background(tester);
+    foreground(tester);
+    await tester.pumpAndSettle();
+    final dayReads = site.reads.where(
+      (r) =>
+          r.url.path.endsWith('/charging-sessions') &&
+          r.url.queryParameters['time_basis'] == 'ended_at',
+    );
+    expect(
+      dayReads.single.url.queryParameters['to'],
+      '2026-03-30T10:00:00.000Z',
+    );
+    zone = 'Asia/Shanghai';
+    background(tester);
+    foreground(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('查看完整区间'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

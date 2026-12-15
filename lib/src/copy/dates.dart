@@ -137,4 +137,6 @@ String formatFreshness(DateTime time, DateTime now) =>
 
 /// CP04 读屏读法：区间分隔读作「至」。
 String formatRangeReading(DateTime from, DateTime to, {DateTime? today}) =>
-    _rangeText(from, to, '至', today);
+    readRangeLabel(formatRange(from, to, today: today));
+
+String readRangeLabel(String label) => label.replaceAll(rangeSeparator, '至');

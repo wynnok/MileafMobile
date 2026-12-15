@@ -196,11 +196,11 @@ void main() {
     await tester.tap(find.text('补能'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('查看此期间补能').hitTestable(),
+      find.text('查看当天全部充电').hitTestable(),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('查看此期间补能'));
+    await tester.tap(find.text('查看当天全部充电'));
     await tester.pumpAndSettle();
     expect(
       queries.any(

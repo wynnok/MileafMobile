@@ -653,7 +653,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('充电统计'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.textContaining('有效入电均价'), 200);
+    await tester.scrollUntilVisible(find.textContaining('费用有记录 2 / 8'), 200);
     expect(find.textContaining('有效入电均价  0.4'), findsOneWidget);
     expect(find.textContaining('费用有记录 2 / 8'), findsOneWidget);
   });

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'copy/dates.dart' as copy;
 import 'copy/messages.dart' as messages;
+import 'copy/records.dart' as records;
 import 'copy/state_feedback.dart' as feedback;
 import 'copy/terms.dart' as terms;
 import 'design/components/components.dart';
@@ -29,9 +30,13 @@ class DrivesPage extends StatefulWidget {
     super.key,
     required this.workspace,
     this.onRecord,
+    this.initialWindow,
+    this.sourceMetric,
     this.topBar,
   });
   final VehicleWorkspace workspace;
+  final StatisticsWindow? initialWindow;
+  final String? sourceMetric;
   final void Function(int id)? onRecord;
   final Widget? topBar;
   @override
@@ -45,7 +50,7 @@ class _DrivesPageState extends State<DrivesPage>
   bool loading = false, paging = false, loaded = false;
   int sequence = 0, revision = 0;
   StatisticsSelection selection = const StatisticsSelection.records();
-  DateTime? selectedDay;
+  StatisticsWindow? selectedDay;
   int statsSequence = 0, chartDay = 0;
   bool chartDayTouched = false;
   stats.DrivingStats? driving;
@@ -115,6 +120,7 @@ class _DrivesPageState extends State<DrivesPage>
     // The owner may have hidden the page or opened a detail while the calendar
     // was read; then this pass must not start reads behind them.
     if (!mounted || !readingPresent) return;
+    if (widget.initialWindow != null && revision != workspace.revision) return;
     final stale = changed || revision != workspace.revision;
     revision = workspace.revision;
     if (stale) {
@@ -174,28 +180,22 @@ class _DrivesPageState extends State<DrivesPage>
     final previousRange = query.isEmpty ? null : _range;
     final clock = workspace.calendar!;
     final now = workspace.session.now();
-    final window = selection.recordsWindow(clock, now);
+    final window = widget.initialWindow ?? selection.recordsWindow(clock, now);
     final from = window.from, to = window.to;
+    if (statsQuery['tz'] != clock.identifier) selectedDay = null;
     statsQuery = window.query('driving', clock);
-    if (selectedDay != null) {
-      final selected = clock.midnight(selectedDay!);
-      if (selected.isBefore(from) || !selected.isBefore(to)) selectedDay = null;
+    if (selectedDay != null &&
+        (selectedDay!.from.isBefore(from) || !selectedDay!.from.isBefore(to))) {
+      selectedDay = null;
     }
-    final dayFrom = selectedDay == null ? from : clock.midnight(selectedDay!);
-    final dayEnd = selectedDay == null
-        ? to
-        : clock.midnight(selectedDay!, nextDays: 1);
-    query = {
-      'from': dayFrom.toIso8601String(),
-      'to': (dayEnd.isAfter(to) ? to : dayEnd).toIso8601String(),
-      'limit': '20',
-    };
+    query = _listQuery(selectedDay ?? window);
     chartDayTouched = keepChartPoint && previousRange == _range
         ? touched
         : false;
   }
 
   Future<void> loadStats({bool force = false, bool clear = false}) async {
+    if (widget.initialWindow != null) return;
     final owner = workspace.session.current, id = workspace.selectedId;
     final calendar = workspace.calendar;
     if (owner == null || id == null || calendar == null) return;
@@ -461,20 +461,15 @@ class _DrivesPageState extends State<DrivesPage>
     await Future.wait([load(clear: true), loadStats(clear: true)]);
   }
 
-  void filterDay(DateTime? day) {
-    final period = statsSnapshot.isEmpty ? statsQuery : statsSnapshot;
-    final from = DateTime.parse(period['from']!);
-    final to = DateTime.parse(period['to']!);
-    final calendar = workspace.calendar!;
-    final selectedFrom = day == null ? from : calendar.midnight(day);
-    final selectedTo = day == null ? to : calendar.midnight(day, nextDays: 1);
-    if (selectedFrom.isBefore(from) || !selectedFrom.isBefore(to)) return;
+  Map<String, String> _listQuery(StatisticsWindow window) => {
+    'from': window.from.toIso8601String(),
+    'to': window.to.toIso8601String(),
+    'limit': '20',
+  };
+
+  void filterDay(StatisticsWindow? day) {
     selectedDay = day;
-    query = {
-      'from': selectedFrom.toIso8601String(),
-      'to': (selectedTo.isAfter(to) ? to : selectedTo).toIso8601String(),
-      'limit': '20',
-    };
+    query = _listQuery(day ?? _statsWindow!);
     load(clear: true);
   }
 
@@ -527,6 +522,17 @@ class _DrivesPageState extends State<DrivesPage>
     loadStats(force: true);
   }
 
+  Widget _recordHeader(StatisticsWindow window) {
+    final calendar = workspace.calendar!;
+    final now = workspace.session.now();
+    final label = records.recordPeriod(
+      widget.sourceMetric,
+      window.range(calendar, now)!.text,
+      byEnd: false,
+    );
+    return Text(label, semanticsLabel: copy.readRangeLabel(label));
+  }
+
   Widget _periodRow() => StatisticsPeriodControls(
     selection: selection,
     calendar: workspace.calendar!,
@@ -544,16 +550,18 @@ class _DrivesPageState extends State<DrivesPage>
   );
   String get _periodName => selection.label;
 
-  /// DF3 区间（本地日历），只用共享格式化器；同一窗位另有读屏读法（「至」）。
-  ({String text, String reading})? get _periodRange {
+  StatisticsWindow? get _statsWindow {
     final snapshot = statsSnapshot.isEmpty ? statsQuery : statsSnapshot;
     if (snapshot.isEmpty) return null;
     return StatisticsWindow(
       DateTime.parse(snapshot['from']!),
       DateTime.parse(snapshot['to']!),
       'day',
-    ).range(workspace.calendar!, workspace.session.now());
+    );
   }
+
+  PeriodRange? get _periodRange =>
+      _statsWindow?.range(workspace.calendar!, workspace.session.now());
 
   Widget _summarySkeleton() => const Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,6 +692,13 @@ class _DrivesPageState extends State<DrivesPage>
     final wall = [
       for (final b in buckets) workspace.calendar!.local(b.bucketStart),
     ];
+    final day = buckets[selected].drives > 0
+        ? recordWindow(
+            _statsWindow,
+            workspace.calendar!,
+            buckets[selected].bucketStart,
+          )
+        : null;
     return TimeSeriesChart(
       title: '每日里程',
       unit: 'km',
@@ -714,10 +729,7 @@ class _DrivesPageState extends State<DrivesPage>
         );
         return '$day，${number(buckets[index].distanceKm, 'km', decimals: 1)}';
       },
-      onActivateSelected: () {
-        final local = workspace.calendar!.local(buckets[selected].bucketStart);
-        filterDay(DateTime(local.year, local.month, local.day));
-      },
+      onActivateSelected: day == null ? null : () => filterDay(day),
       activationLabel: '查看当天',
     );
   }
@@ -986,7 +998,7 @@ class _DrivesPageState extends State<DrivesPage>
           padding: EdgeInsets.zero,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            if (widget.topBar == null)
+            if (widget.topBar == null && widget.initialWindow == null)
               SizedBox(height: MileafLayout.rootTopClearance(context)),
             MileafContent(
               child: Padding(
@@ -999,7 +1011,10 @@ class _DrivesPageState extends State<DrivesPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _periodRow(),
+                    if (widget.initialWindow case final window?)
+                      _recordHeader(window)
+                    else
+                      _periodRow(),
                     if (workspace.calendar!.fallback)
                       Padding(
                         padding: const EdgeInsets.only(top: MileafSpace.s8),
@@ -1037,7 +1052,8 @@ class _DrivesPageState extends State<DrivesPage>
                         onAction: () => loadStats(force: true),
                       ),
                     const SizedBox(height: MileafSpace.s12),
-                    _summary(driving, loadingFirst: statsLoading),
+                    if (widget.initialWindow == null)
+                      _summary(driving, loadingFirst: statsLoading),
                     if (selectedDay != null)
                       Align(
                         alignment: Alignment.centerLeft,

@@ -6,6 +6,7 @@ import 'charging_cost.dart';
 import 'copy/dates.dart' as copy;
 import 'copy/durations.dart' as copy;
 import 'copy/page_actions.dart' as copy_actions;
+import 'copy/records.dart' as records;
 import 'copy/messages.dart' as messages;
 import 'copy/state_feedback.dart' as state_feedback;
 import 'copy/terms.dart' as terms;
@@ -40,16 +41,32 @@ class ChargingFilter {
   StatisticsSelection selection = const StatisticsSelection.records();
 }
 
+bool supportsChargingRecords(Map<String, dynamic> meta) {
+  final version = meta['version'];
+  final parts = version is String
+      ? RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(version)
+      : null;
+  final capability = meta['charging_experience'];
+  return parts != null &&
+      (int.parse(parts[1]!) > 0 || int.parse(parts[2]!) >= 2) &&
+      capability is Map &&
+      capability['contract_version'] == 'charging-experience-v1' &&
+      capability['fields'] is Map;
+}
+
 /// A frozen statistics query opening the existing charging ledger.
 class ChargingEntry {
   const ChargingEntry({
     required this.from,
     required this.to,
+    this.sourceMetric,
+    this.chartBasis,
     this.chargingType,
     this.locationId,
     this.locationName,
   });
   final DateTime from, to;
+  final String? sourceMetric, chartBasis;
   final String? chargingType, locationId, locationName;
 }
 
@@ -115,7 +132,8 @@ class _ChargingPageState extends State<ChargingPage>
   String searchTerm = '', chargeType = 'all', costStatus = 'all';
   String sort = 'ended_desc';
   String? locationId;
-  DateTime? selectedDay;
+  // Keep the query bound to the tapped bucket, including a partial last day.
+  StatisticsWindow? selectedDay;
   int chartMetric = 0;
 
   /// Calendar date of the bucket the owner picked. The chart re-resolves it
@@ -151,6 +169,7 @@ class _ChargingPageState extends State<ChargingPage>
     revision = workspace.revision;
     _owner = workspace.session.current;
     _vehicle = workspace.selectedId;
+    _zone = workspace.calendar?.identifier;
     interval();
     final entry = widget.initialEntry;
     if (entry != null) {
@@ -176,8 +195,11 @@ class _ChargingPageState extends State<ChargingPage>
 
   SiteSession? _owner;
   int? _vehicle;
+  String? _zone;
 
+  String? get chartBasis => widget.initialEntry?.chartBasis;
   void contextChanged() {
+    if (chartBasis != null) return;
     if (!mounted ||
         revision == workspace.revision ||
         workspace.calendar == null) {
@@ -194,6 +216,14 @@ class _ChargingPageState extends State<ChargingPage>
     final reset = owner != _owner || vehicle != _vehicle;
     _owner = owner;
     _vehicle = vehicle;
+    if (_zone != workspace.calendar?.identifier) {
+      _zone = workspace.calendar?.identifier;
+      chartDayAt = null;
+      if (selectedDay != null) {
+        selectedDay = null;
+        recordsOnly = false;
+      }
+    }
     interval();
     items.clear();
     next = null;
@@ -213,7 +243,9 @@ class _ChargingPageState extends State<ChargingPage>
     locations.clear();
     locationCursor = null;
     matchedSessions = null;
-    if (!reset && selectedDay != null && !_dayInRange(selectedDay!)) {
+    if (!reset &&
+        selectedDay != null &&
+        (selectedDay!.from.isBefore(from) || !selectedDay!.from.isBefore(to))) {
       selectedDay = null;
     }
     if (reset) {
@@ -244,13 +276,12 @@ class _ChargingPageState extends State<ChargingPage>
     loadCapability();
   }
 
-  /// Whether a selected day still falls inside the current window.
-  bool _dayInRange(DateTime day) {
-    final start = workspace.calendar!.midnight(day);
-    return !start.isBefore(from) && start.isBefore(to);
-  }
-
   void interval() {
+    if (chartBasis != null) {
+      from = widget.initialEntry!.from;
+      to = widget.initialEntry!.to;
+      return;
+    }
     final window = selection.recordsWindow(
       workspace.calendar!,
       workspace.session.now(),
@@ -291,17 +322,9 @@ class _ChargingPageState extends State<ChargingPage>
       final meta = await workspace.cache.get(owner, 'meta', force: force);
       final version = meta.body['version'];
       costAvailable = supportsChargingCost(version);
-      final capability = meta.body['charging_experience'];
-      final parts = version is String
-          ? RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(version)
-          : null;
-      recognized = parts != null;
-      available =
-          parts != null &&
-          (int.parse(parts[1]!) > 0 || int.parse(parts[2]!) >= 2) &&
-          capability is Map &&
-          capability['contract_version'] == 'charging-experience-v1' &&
-          capability['fields'] is Map;
+      recognized =
+          version is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version);
+      available = supportsChargingRecords(meta.body);
     } catch (_) {
       failure = '无法更新站点能力；已有记录仍可查看';
     }
@@ -400,19 +423,14 @@ class _ChargingPageState extends State<ChargingPage>
   };
 
   Map<String, String> listQuery({String? cursor}) {
-    final day = selectedDay;
-    final dayFrom = day == null ? from : workspace.calendar!.midnight(day);
-    final dayTo = day == null
-        ? to
-        : workspace.calendar!.midnight(day, nextDays: 1);
     return {
-      'from': dayFrom.toIso8601String(),
-      'to': (dayTo.isAfter(to) ? to : dayTo).toIso8601String(),
+      'from': (selectedDay?.from ?? from).toIso8601String(),
+      'to': (selectedDay?.to ?? to).toIso8601String(),
       'limit': '20',
       if (expandedAvailable) ...{
         'tz': workspace.calendar!.identifier,
-        'time_basis': 'ended_at',
-        'sort': sort,
+        'time_basis': chartBasis ?? 'ended_at',
+        'sort': chartBasis == 'started_at' ? 'started_desc' : sort,
         ...queryFilters,
       },
       'cursor': ?cursor,
@@ -488,6 +506,7 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   Future<void> loadActive({bool force = false}) async {
+    if (chartBasis != null) return;
     final owner = workspace.session.current;
     final vehicle = workspace.selectedId;
     if (!expandedAvailable || owner == null || vehicle == null) return;
@@ -547,6 +566,7 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   Future<void> loadLocations({bool more = false, bool force = false}) async {
+    if (chartBasis != null) return;
     final owner = workspace.session.current;
     final vehicle = workspace.selectedId;
     if (!expandedAvailable || owner == null || vehicle == null) return;
@@ -620,6 +640,7 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   Future<void> loadStats({bool force = false}) async {
+    if (chartBasis != null) return;
     final owner = workspace.session.current;
     final vehicle = workspace.selectedId;
     if (owner == null || vehicle == null) return;
@@ -706,9 +727,11 @@ class _ChargingPageState extends State<ChargingPage>
 
   Future<void> foreground() async {
     final changed = await workspace.foreground();
+
     // The owner may have hidden the ledger or opened a detail while the
     // calendar was read; then this pass must not start reads behind them.
     if (!mounted || !readingPresent) return;
+    if (chartBasis != null && revision != workspace.revision) return;
     // Work deferred while hidden runs first: a dropped context is rebuilt from
     // scratch, a deferred fee refresh revalidates the pages already read.
     if (deferredContext) {
@@ -1004,13 +1027,11 @@ class _ChargingPageState extends State<ChargingPage>
       copy.formatDay(workspace.calendar!.local(value), _today);
 
   DateTime recordTime(dto.ChargingSession value) =>
-      expandedAvailable ? value.endedAt ?? value.startedAt : value.startedAt;
+      expandedAvailable && chartBasis != 'started_at'
+      ? value.endedAt ?? value.startedAt
+      : value.startedAt;
 
-  void showDay(DateTime? day) {
-    if (day != null) {
-      final start = workspace.calendar!.midnight(day);
-      if (start.isBefore(from) || !start.isBefore(to)) return;
-    }
+  void showDay(StatisticsWindow? day) {
     setState(() {
       selectedDay = day;
       if (day != null) recordsOnly = true;
@@ -1202,7 +1223,8 @@ class _ChargingPageState extends State<ChargingPage>
       bucket.sessions > 0 && bucket.energyKnownSessions == 0
           ? null
           : bucket.energyAddedKwh,
-    1 => bucket.cost,
+    1 =>
+      bucket.sessions > 0 && bucket.costKnownSessions == 0 ? null : bucket.cost,
     2 => bucket.unitCostAdded.value,
     _ => bucket.sessions,
   };
@@ -1248,6 +1270,20 @@ class _ChargingPageState extends State<ChargingPage>
         (stats.buckets.isEmpty
             ? 0
             : (lastActive < 0 ? stats.buckets.length - 1 : lastActive));
+    final day =
+        stats.query.timeBasis == 'ended_at' &&
+            (stats.buckets.elementAtOrNull(selected)?.sessions ?? 0) > 0 &&
+            values.elementAtOrNull(selected) != null
+        ? recordWindow(
+            StatisticsWindow(
+              from,
+              to,
+              'day',
+            ).capped(stats.query.from, stats.query.to),
+            workspace.calendar!,
+            stats.buckets[selected].bucketStart,
+          )
+        : null;
     return StemChart(
       title: '每日充电',
       unit: metric.$2,
@@ -1270,7 +1306,7 @@ class _ChargingPageState extends State<ChargingPage>
             bucket.sessions > 0 && bucket.energyKnownSessions == 0
                 ? '—'
                 : '${decimal(bucket.energyAddedKwh)} kWh',
-          1 => widget.currency.amountValue(bucket.cost),
+          1 => widget.currency.amountValue(values[index]),
           2 => switch (bucket.unitCostAdded.value) {
             final value? => '${decimal(value)} ${widget.currency.symbol}/kWh',
             null => '—',
@@ -1279,12 +1315,7 @@ class _ChargingPageState extends State<ChargingPage>
         };
         return '$day，$value';
       },
-      onActivateSelected: stats.buckets.isEmpty
-          ? null
-          : () {
-              final local = times[selected];
-              showDay(DateTime(local.year, local.month, local.day));
-            },
+      onActivateSelected: day == null ? null : () => showDay(day),
       activationLabel: '查看这一天的充电',
       headerTrailing: ChipRow(
         equalWidth: true,
@@ -1638,6 +1669,14 @@ class _ChargingPageState extends State<ChargingPage>
       to,
       'day',
     ).range(zone, workspace.session.now());
+    if (chartBasis != null && range != null) {
+      final label = records.recordPeriod(
+        widget.initialEntry!.sourceMetric,
+        range.text,
+        byEnd: chartBasis == 'ended_at',
+      );
+      return Text(label, semanticsLabel: copy.readRangeLabel(label));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2116,7 +2155,7 @@ class _ChargingPageState extends State<ChargingPage>
       MileafDataNoteGroup(
         category: DataNoteCategory.caliber,
         note:
-            '按${expandedAvailable ? '结束' : '开始'}时间归期。'
+            '按${expandedAvailable && chartBasis != 'started_at' ? '结束' : '开始'}时间归期。'
             '构成环只含 AC / DC 已知分类能量，类型未知的能量单列显示，不并入任何一类。'
             '充电时长按分类累计，不等于等待时间。',
       ),
@@ -2170,11 +2209,11 @@ class _ChargingPageState extends State<ChargingPage>
             padding: EdgeInsets.zero,
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
-              if (widget.topBar == null)
+              if (widget.topBar == null && chartBasis == null)
                 SizedBox(height: MileafLayout.rootTopClearance(context)),
               // P03/CP06：全部记录模式顶部是二级导航（返回 + 标题
               // 「全部充电记录」），取代原来的页头文字按钮。宿主已提供页头
-              // （统计专题以 initialEntry 推入本页，标题「补能记录」）时不重复。
+              // （统计专题以 initialEntry 推入本页，标题「充电记录」）时不重复。
               if (recordsOnly && widget.initialEntry == null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: MileafSpace.s4),
@@ -2189,7 +2228,8 @@ class _ChargingPageState extends State<ChargingPage>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _periodRow(),
-                    if (selection.period == StatisticsPeriod.custom)
+                    if (chartBasis == null &&
+                        selection.period == StatisticsPeriod.custom)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton(
@@ -2378,7 +2418,7 @@ class _ChargingPageState extends State<ChargingPage>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      filterControls(),
+                      if (chartBasis == null) filterControls(),
                       if (selectedDay != null)
                         Padding(
                           padding: const EdgeInsets.only(top: MileafSpace.s8),
@@ -2388,7 +2428,7 @@ class _ChargingPageState extends State<ChargingPage>
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text(
-                                '只看 ${copy.formatDay(selectedDay!, _today)}结束的充电',
+                                '只看 ${recordDay(selectedDay!.from)}结束的充电',
                                 style: type.footnote.copyWith(
                                   color: colors.textMuted,
                                 ),

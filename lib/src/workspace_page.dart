@@ -170,6 +170,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
   void record(String kind, int id) {
     if (kind == 'drive') {
+      final fromWorkspace = ModalRoute.of(context)?.isCurrent ?? false;
       final performanceTrial = PerformanceTrace.start(
         PerformancePoint.driveClick,
       );
@@ -182,7 +183,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
             id: id,
             mapConsent: widget.mapConsent,
             mapPlatform: widget.mapPlatform,
-            onReturnToList: () => setState(() => tab = 1),
+            onReturnToList: fromWorkspace
+                ? () => setState(() => tab = 1)
+                : null,
           ),
         ),
       );

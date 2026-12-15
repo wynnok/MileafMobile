@@ -94,7 +94,7 @@ Map<String, dynamic> chargingScenario(String scenario) {
 
 Future<void> openU09c(WidgetTester tester, http.Client client) async {
   // 沿 statistics_charging_test 的固定输入：桶日期与窗口对齐，
-  // 「查看此期间补能」的期间换算才能落在窗口内。
+  // 「查看当天全部充电」的期间换算才能落在窗口内。
   await openStats(
     tester,
     client,
@@ -239,16 +239,19 @@ void main() {
     // 选中一个非默认桶，进入记录后返回，选点必须保留。
     await tester.tapAt(Offset(rect.right - 1, rect.center.dy));
     await tester.pumpAndSettle();
+    expect(find.text('查看当天全部充电'), findsNothing, reason: '末桶没有充电');
+    await tester.tapAt(Offset(rect.left + rect.width * .6, rect.center.dy));
+    await tester.pumpAndSettle();
     final chart = tester.widget<TimeSeriesChart>(
       find.byType(TimeSeriesChart).first,
     );
     final chosen = chart.selectedIndex;
     expect(chosen, isNotNull);
-    final records = find.text('查看此期间补能');
+    final records = find.text('查看当天全部充电');
     await tester.scrollUntilVisible(records.hitTestable(), 150);
     await tester.tap(records);
     await tester.pumpAndSettle();
-    expect(find.text('补能记录'), findsOneWidget);
+    expect(find.text('充电记录'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(
@@ -376,7 +379,7 @@ void main() {
         }
         await save('bottom');
         // 期间记录入口与返回：入口在主图/读值之后。
-        final records = find.text('查看此期间补能');
+        final records = find.text('查看当天全部充电');
         await tester.scrollUntilVisible(records.hitTestable(), -150);
         await tester.tap(records);
         await tester.pumpAndSettle();

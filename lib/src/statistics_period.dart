@@ -176,6 +176,26 @@ class StatisticsWindow {
   };
 }
 
+/// Freeze the intersection at the instant the chart was read.
+StatisticsWindow? recordWindow(
+  StatisticsWindow? source,
+  CalendarContext calendar,
+  DateTime? start,
+) {
+  if (source == null || start == null) return null;
+  final day = calendar.local(start);
+  final end = switch (source.bucket) {
+    'day' => calendar.midnight(day, nextDays: 1),
+    'week' => calendar.midnight(day, nextDays: 7),
+    'month' => calendar.midnight(DateTime.utc(day.year, day.month + 1)),
+    _ => null,
+  };
+  if (end == null) return null;
+  final from = start.isAfter(source.from) ? start : source.from;
+  final to = end.isBefore(source.to) ? end : source.to;
+  return from.isBefore(to) ? StatisticsWindow(from, to, source.bucket) : null;
+}
+
 /// The bucket at [at], else the nearest earlier bucket, else 0. Null when
 /// there is no date to preserve or no bucket to land on.
 int? bucketIndexAt(List<DateTime> times, DateTime? at) {

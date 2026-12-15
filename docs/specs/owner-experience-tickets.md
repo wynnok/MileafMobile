@@ -2,7 +2,7 @@
 
 2026-12-14 · [ADR 0022](../adr/0022-owner-experience.md) · [验收规格](owner-experience.md) · [能力对照](../product/api-capabilities.md)
 
-已本地交付 [A00、A01](../implementation/owner-experience/S01.md)、[A02](../implementation/owner-experience/S02.md) 和 [A05](../implementation/owner-experience/S03.md)。A03 可接手图表下钻。A 为首批，B 为后续体验，C 为跨记录与隐私。批次表示建议顺序，不锁定版本。下表条款省略 `OX-`，每票同时适用 C01–C05。依赖列是前置交付，不要求等待同批其他无关工作。
+已本地交付 [A00、A01](../implementation/owner-experience/S01.md)、[A02](../implementation/owner-experience/S02.md)、[A05](../implementation/owner-experience/S03.md) 和 [A03](../implementation/owner-experience/S04.md)。A 为首批，B 为后续体验，C 为跨记录与隐私。批次表示建议顺序，不锁定版本。下表条款省略 `OX-`，每票同时适用 C01–C05。依赖列是前置交付，不要求等待同批其他无关工作。
 
 ## A 首批组合
 

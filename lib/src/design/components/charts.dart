@@ -196,6 +196,7 @@ class TimeSeriesChart extends StatefulWidget {
     this.emptyMessage = '还没有采样点',
     this.onActivateSelected,
     this.activationLabel = '查看这一天',
+    this.activationIcon,
     this.readoutScale = ChartReadoutScale.root,
     this.compactReadout = false,
     this.showSteps = true,
@@ -241,6 +242,7 @@ class TimeSeriesChart extends StatefulWidget {
   final String emptyMessage;
   final VoidCallback? onActivateSelected;
   final String activationLabel;
+  final MileafIconName? activationIcon;
 
   /// 读数头数值角色（R21.3）：根页 metricMd，详情与专题 metricSm。
   final ChartReadoutScale readoutScale;
@@ -518,11 +520,18 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
   Widget? _actions(MileafColors colors, MileafTextStyles type) {
     final drill = widget.onActivateSelected == null
         ? null
-        : TextButton(
+        : TextButton.icon(
             onPressed: widget.onActivateSelected,
-            child: Text(
+            icon: widget.activationIcon == null
+                ? null
+                : MileafIcon(
+                    widget.activationIcon!,
+                    size: MileafIconMetrics.inline,
+                    color: colors.accentStrong,
+                  ),
+            label: Text(
               widget.activationLabel,
-              semanticsLabel: widget.activationLabel,
+              semanticsLabel: copy_dates.readRangeLabel(widget.activationLabel),
             ),
           );
     final trailing = widget.trailing;
@@ -539,7 +548,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
     if (drill == null && trailing == null) return null;
     return Row(
       children: [
-        ?drill,
+        if (drill != null) Flexible(child: drill),
         if (trailing != null)
           Expanded(
             child: Align(
@@ -620,6 +629,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
           ? widget.onActivateSelected
           : null,
       activationLabel: widget.activationLabel,
+      activationIcon: widget.activationIcon,
     );
   }
 
@@ -888,6 +898,7 @@ class MileafChartReadout extends StatelessWidget {
     this.nextLabel = MileafChartGrammar.nextStep,
     this.onActivateSelected,
     this.activationLabel = '查看这一天',
+    this.activationIcon,
   });
 
   /// 朗读句：live region 的唯一内容，可见行不再各自朗读。
@@ -910,6 +921,7 @@ class MileafChartReadout extends StatelessWidget {
   final String nextLabel;
   final VoidCallback? onActivateSelected;
   final String activationLabel;
+  final MileafIconName? activationIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -1008,12 +1020,30 @@ class MileafChartReadout extends StatelessWidget {
                   ],
                 ),
         );
+        final separateAction =
+            MileafLayout.largeText(context) ||
+            (activationIcon != null &&
+                MediaQuery.sizeOf(context).width <= MileafBreakpoints.compact);
         final drillButton = (compact && onActivateSelected != null)
-            ? TextButton(
+            ? TextButton.icon(
                 onPressed: onActivateSelected,
+                icon: activationIcon == null
+                    ? null
+                    : MileafIcon(
+                        activationIcon!,
+                        size: MileafIconMetrics.inline,
+                        color: colors.accentStrong,
+                      ),
+                style: activationIcon == null
+                    ? null
+                    : TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MileafSpace.s4,
+                        ),
+                      ),
                 // D-AP10-04：可见文字与语义统一用页面传入的下钻短语
                 // （概览/行程「查看当天」、充电「查看这一天的充电」）。
-                child: Text(activationLabel, semanticsLabel: activationLabel),
+                label: Text(activationLabel, semanticsLabel: activationLabel),
               )
             : null;
         final inline = Row(
@@ -1028,8 +1058,7 @@ class MileafChartReadout extends StatelessWidget {
             // 位置在行尾、步进之前。200% 大字下长短语（充电「查看这一天的
             // 充电」）与步进同行会溢出 88px（D-AP10-04 落地实测），此时下钻
             // 换到行尾独占一行，读数内容保持在原行。
-            if (drillButton != null && !MileafLayout.largeText(context))
-              drillButton,
+            if (drillButton != null && !separateAction) drillButton,
             if (hasSteps) ...steps,
           ],
         );
@@ -1057,7 +1086,7 @@ class MileafChartReadout extends StatelessWidget {
               ),
           ],
         );
-        if (drillButton != null && MileafLayout.largeText(context)) {
+        if (drillButton != null && separateAction) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1392,6 +1421,7 @@ class StemChart extends StatelessWidget {
     this.onHero = false,
     this.onActivateSelected,
     this.activationLabel = '查看这一天',
+    this.activationIcon,
     this.readoutScale = ChartReadoutScale.root,
     this.compactReadout = false,
     this.showSteps = true,
@@ -1422,6 +1452,7 @@ class StemChart extends StatelessWidget {
   final bool onHero;
   final VoidCallback? onActivateSelected;
   final String activationLabel;
+  final MileafIconName? activationIcon;
   final ChartReadoutScale readoutScale;
   final bool compactReadout;
   final bool showSteps;
@@ -1450,6 +1481,7 @@ class StemChart extends StatelessWidget {
     onHero: onHero,
     onActivateSelected: onActivateSelected,
     activationLabel: activationLabel,
+    activationIcon: activationIcon,
     readoutScale: readoutScale,
     compactReadout: compactReadout,
     showSteps: showSteps,

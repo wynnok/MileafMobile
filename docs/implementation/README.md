@@ -11,6 +11,7 @@
 | [车主体验 S01](owner-experience/S01.md) | OX-A00 四根页和契约基线、OX-A01 概览时间与长期续航来源 |
 | [车主体验 S02](owner-experience/S02.md) | OX-A02 四根页期间选择、实际区间与归期，含第二轮联合复核 |
 | [车主体验 S03](owner-experience/S03.md) | OX-A05 Server 0.4.0 只读契约冻结、能力判断与读取接口 |
+| [车主体验 S04](owner-experience/S04.md) | OX-A03 查当天，图表选点、跨页查询与阅读恢复 |
 | [final-verification.md](final-verification.md) | v1 本地交付与最终验证（门禁表、产物摘要、未通过的外部验收） |
 | [acceptance.md](acceptance.md) | 验收矩阵与响应复验 |
 | [code-review.md](code-review.md) | implement-spec 两轴审查与修复记录 |

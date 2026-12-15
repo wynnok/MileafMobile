@@ -28,6 +28,9 @@ import 'statistics_period.dart';
 import 'overview_period.dart';
 import 'workspace.dart';
 import 'reading_scope.dart';
+import 'record_drill.dart';
+import 'copy/records.dart' as records;
+import 'charging_page.dart';
 import 'session.dart' show SiteSession;
 
 enum _Metric { distance, net, charge, cost, energy }
@@ -91,6 +94,7 @@ class _OverviewPageState extends State<OverviewPage>
   int sequence = 0;
   int capabilitySequence = 0;
   bool pairedAvailable = false, coverageAvailable = false;
+  bool chargeRecordsAvailable = false;
   String? capabilityError;
   stats.DrivingStats? driving;
   charge.ChargingStats? charging;
@@ -157,6 +161,7 @@ class _OverviewPageState extends State<OverviewPage>
             driving['minimum_server_version'] == '0.3.0' &&
             driving['features'] is Map &&
             driving['features']['driving_coverage'] == true;
+        chargeRecordsAvailable = supportsChargingRecords(result.body);
         coverageAvailable =
             charging is Map &&
             charging['contract_version'] == 'charging-experience-v1' &&
@@ -167,6 +172,7 @@ class _OverviewPageState extends State<OverviewPage>
       if (mounted &&
           request == capabilitySequence &&
           workspace.session.isCurrent(owner)) {
+        chargeRecordsAvailable = false;
         setState(() => capabilityError = '部分新数据暂不可用，已按基础数据显示');
       }
     }
@@ -280,6 +286,10 @@ class _OverviewPageState extends State<OverviewPage>
         (day != windowDay || calendar.identifier != windowZone)) {
       setState(() {
         scopeRevision++;
+        if (calendar.identifier != windowZone) {
+          chartSelection = null;
+          chartSelectionAt = null;
+        }
         sequence++;
         comparisonSequence++;
         data = null;
@@ -1034,9 +1044,19 @@ class _OverviewPageState extends State<OverviewPage>
   List<num?> _currentValues() {
     final isCharging = metric == _Metric.charge || metric == _Metric.cost;
     if (isCharging) {
+      final coverage = enhancedCharging?.buckets;
+      num? reading(int index, charge.ChargingBucket bucket) {
+        final detail = coverage?.elementAtOrNull(index);
+        if (metric == _Metric.cost) {
+          return detail?.costKnownSessions == 0 ? null : bucket.cost;
+        }
+        return detail?.energyKnownSessions == 0 ? null : bucket.energyAddedKwh;
+      }
+
       return [
-        for (final b in charging?.buckets ?? <charge.ChargingBucket>[])
-          metric == _Metric.cost ? b.cost : b.energyAddedKwh,
+        for (final (index, b)
+            in (charging?.buckets ?? <charge.ChargingBucket>[]).indexed)
+          reading(index, b),
       ];
     }
     final paired = enhancedDriving(results['driving']);
@@ -1131,6 +1151,26 @@ class _OverviewPageState extends State<OverviewPage>
       for (final time in times) workspace.calendar!.local(time),
     ];
     final selected = _selectedChartPoint(times, values);
+    final kind = isCharging ? 'charging' : 'driving';
+    final basis = recordBasis(
+      results[kind]?.body,
+      workspace,
+      charging: isCharging,
+    );
+    final count = isCharging
+        ? charging?.buckets.elementAtOrNull(selected)?.sessions
+        : driving?.buckets.elementAtOrNull(selected)?.drives;
+    final window =
+        basis != null &&
+            (!isCharging || chargeRecordsAvailable) &&
+            values.elementAtOrNull(selected) != null &&
+            (count ?? 0) > 0
+        ? recordWindow(
+            ranges[kind]?.current,
+            workspace.calendar!,
+            times[selected],
+          )
+        : null;
     _PointReading point(int index) {
       final raw = index < values.length ? values[index] : null;
       final stamp = tickLabelAt(wallTimes, index);
@@ -1223,6 +1263,29 @@ class _OverviewPageState extends State<OverviewPage>
           ),
       ],
       selectedIndex: selected,
+      activationIcon: isCharging ? MileafIconName.bolt : MileafIconName.route,
+      activationLabel: window == null
+          ? ''
+          : recordLabel(workspace, window, charging: isCharging),
+      onActivateSelected: window == null
+          ? null
+          : () => isCharging
+                ? openChargeRecords(
+                    context,
+                    workspace,
+                    widget.currency,
+                    window,
+                    basis!,
+                    metric: title,
+                    onRecord: widget.onRecord,
+                  )
+                : openDriveRecords(
+                    context,
+                    workspace,
+                    window,
+                    (id) => widget.onRecord?.call('drive', id),
+                    title,
+                  ),
       onSelected: (index) => setState(() {
         chartSelection = index;
         chartSelectionAt = index < times.length ? times[index] : null;
@@ -1273,6 +1336,7 @@ class _OverviewPageState extends State<OverviewPage>
       for (final (m, label) in [
         (_Metric.distance, '里程'),
         (_Metric.net, terms.energyPerKm),
+        (_Metric.energy, records.consumptionShort),
         (_Metric.charge, terms.charging),
         (_Metric.cost, '费用'),
       ])

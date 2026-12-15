@@ -103,8 +103,10 @@ class _StatusChipState extends State<StatusChip> {
         alignment: Alignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: MileafSpace.s12,
+            padding: EdgeInsets.symmetric(
+              horizontal: track?.compactInsets == true
+                  ? MileafSpace.s8
+                  : MileafSpace.s12,
               vertical: MileafSpace.s4,
             ),
             child: Text(
@@ -167,7 +169,13 @@ class _StatusChipState extends State<StatusChip> {
 
 /// Marks chips whose selected surface is painted once by the shared track.
 class ChipTrackScope extends InheritedWidget {
-  const ChipTrackScope({super.key, required super.child, this.capsuleHeight});
+  const ChipTrackScope({
+    super.key,
+    required super.child,
+    this.capsuleHeight,
+    this.compactInsets = false,
+  });
+  final bool compactInsets;
 
   /// 轨道为整行算出的统一胶囊高（≥36）；分段照此对齐，避免大字下长短不齐。
   final double? capsuleHeight;
@@ -177,5 +185,6 @@ class ChipTrackScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ChipTrackScope oldWidget) =>
-      oldWidget.capsuleHeight != capsuleHeight;
+      oldWidget.capsuleHeight != capsuleHeight ||
+      oldWidget.compactInsets != compactInsets;
 }

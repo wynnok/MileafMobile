@@ -21,6 +21,8 @@ import 'reading_scope.dart';
 import 'workspace.dart';
 import 'statistics_insights_page.dart';
 import 'statistics_period.dart';
+import 'record_drill.dart';
+import 'copy/records.dart' as records_copy;
 import 'statistics_usage_page.dart';
 
 class StatisticsChargingPage extends StatefulWidget {
@@ -60,6 +62,9 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   StatisticsInsightsContext get scope => widget.context;
   StatisticsWindow? actualWindow;
   StatisticsWindow get displayWindow => actualWindow ?? scope.window;
+  String get chartTitle =>
+      records_copy.chargingTitle(displayWindow.bucket, metric);
+  bool recordsMatch = false;
   @override
   VehicleWorkspace get workspace => scope.workspace;
   String identity(StatisticsInsightsContext c) =>
@@ -180,11 +185,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
     var available = expandedAvailable;
     try {
       final result = await workspace.cache.get(owner, 'meta', force: force);
-      final capability = result.body['charging_experience'];
-      available =
-          capability is Map &&
-          capability['contract_version'] == 'charging-experience-v1' &&
-          capability['fields'] is Map;
+      available = supportsChargingRecords(result.body);
     } catch (_) {
       if (valid()) setState(() => capabilityError = '补能能力暂不可用，保留基础统计');
     }
@@ -213,6 +214,8 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         setState(() {
           data = basic;
           actualWindow = scope.window.effective(result.body);
+          recordsMatch =
+              recordBasis(result.body, workspace, charging: true) == 'ended_at';
           richer = detail;
           checkedAt = result.checkedAt;
           // Keep the chosen bucket by its calendar instant; a bucket that is
@@ -288,11 +291,9 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   Future<void> openRecords({
     String? type,
     expanded.ChargingLocation? place,
-    DateTime? from,
-    DateTime? to,
   }) async {
     final window = displayWindow, calendar = scope.workspace.calendar!;
-    final start = from ?? window.from, end = to ?? window.to;
+    final start = window.from, end = window.to;
     final first = calendar.local(start);
     final last = calendar.local(end.subtract(const Duration(microseconds: 1)));
     final filter = ChargingFilter()
@@ -303,7 +304,10 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         context,
         MaterialPageRoute(
           builder: (context) => Scaffold(
-            appBar: mileafPageBar(context, title: const Text('补能记录')),
+            appBar: mileafPageBar(
+              context,
+              title: const Text(records_copy.chargeRecords),
+            ),
             body: ChargingPage(
               workspace: scope.workspace,
               currency: scope.currency,
@@ -332,23 +336,38 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
     }
   }
 
-  void openBucket() {
-    final buckets = data?.buckets;
-    if (buckets == null || buckets.isEmpty) return;
-    final calendar = scope.workspace.calendar!, window = displayWindow;
-    final index = selectedBucket.clamp(0, buckets.length - 1);
-    final start = buckets[index].bucketStart;
-    final local = calendar.local(start);
-    final nextDate = switch (window.bucket) {
-      'day' => DateTime.utc(local.year, local.month, local.day + 1),
-      'week' => DateTime.utc(local.year, local.month, local.day + 7),
-      'month' => DateTime.utc(local.year, local.month + 1),
-      _ => DateTime.utc(local.year + 1),
+  StatisticsWindow? get selectedRecords {
+    final stats = richer;
+    if (!expandedAvailable || stats == null || !recordsMatch) {
+      return null;
+    }
+    final b = stats.buckets.elementAtOrNull(selectedBucket);
+    if (b == null || b.sessions <= 0) return null;
+    final known = switch (metric) {
+      0 => b.energyKnownSessions > 0,
+      1 => b.costKnownSessions > 0 && b.cost != null,
+      2 => b.unitCostAdded.value != null,
+      _ => true,
     };
-    final next = calendar.midnight(nextDate);
-    final from = start.isBefore(window.from) ? window.from : start;
-    final to = next.isAfter(window.to) ? window.to : next;
-    if (from.isBefore(to)) openRecords(from: from, to: to);
+    return known
+        ? recordWindow(displayWindow, scope.workspace.calendar!, b.bucketStart)
+        : null;
+  }
+
+  Future<void> openBucket(StatisticsWindow window) async {
+    childRouteOpen = true;
+    try {
+      await openChargeRecords(
+        context,
+        scope.workspace,
+        scope.currency,
+        window,
+        'ended_at',
+        metric: chartTitle,
+      );
+    } finally {
+      childRouteOpen = false;
+    }
   }
 
   String _cost(num? value) => scope.currency.amountValue(value);
@@ -409,20 +428,25 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         if (totals != null && totals.sessions > 0) ...[
           _conclusion(totals, rich),
           _trend(stats!, detail),
-          if (expandedAvailable && stats.buckets.isNotEmpty)
+          if (selectedRecords case final records?)
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.only(top: MileafSpace.s8),
                 // CL14/CL06：下钻行补行尾箭头（与「查看对比明细」同一语法）。
                 child: TextButton.icon(
-                  onPressed: openBucket,
+                  onPressed: () => openBucket(records),
                   icon: MileafIcon(
                     MileafIconName.chevron,
                     size: MileafIconMetrics.inline,
                     color: context.colors.accentStrong,
                   ),
-                  label: const Text('查看此期间补能'),
+                  label: Text(
+                    recordLabel(scope.workspace, records, charging: true),
+                    semanticsLabel: copy_dates.readRangeLabel(
+                      recordLabel(scope.workspace, records, charging: true),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -598,7 +622,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   Widget _trend(legacy.ChargingStats stats, expanded.ChargingStats? detail) {
     final buckets = stats.buckets;
     if (buckets.isEmpty) return const SizedBox.shrink();
-    final titles = ['每日充电量', '每日已记录费用', '充入均价', '每日充电次数'];
+    final title = chartTitle;
     final units = [
       'kWh',
       scope.currency.symbol,
@@ -628,42 +652,33 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         },
     ];
     final selected = selectedBucket.clamp(0, buckets.length - 1);
-    // CP04 DF9：图轴刻度走共享格式化器；读数头单点日期走 DF1。
-    final today = scope.workspace.calendar!.local(
-      scope.workspace.session.now(),
-    );
-    final axisLabels = copy_dates.formatAxisDayTicks([
-      for (final bucket in buckets)
-        scope.workspace.calendar!.local(bucket.bucketStart),
-    ], today);
-    String tick(DateTime t) {
-      for (var i = 0; i < buckets.length; i++) {
-        if (buckets[i].bucketStart == t) return axisLabels[i];
-      }
-      return copy_dates.formatDay(scope.workspace.calendar!.local(t), today);
-    }
+    final calendar = workspace.calendar!;
+    final now = workspace.session.now();
+    final times = [for (final bucket in buckets) bucket.bucketStart];
+    String readDate(DateTime t) =>
+        bucketReadout(displayWindow, calendar, now, t);
 
     // R24：同一区块内相邻卡片之间 cardInset（12）——结论卡是焦点卡，趋势图
     // 是它的下一张卡，与 P10 续航、P08 能耗同构；区块之间才用 section。
     return Padding(
       padding: const EdgeInsets.only(top: MileafSpace.cardInset),
       child: TimeSeriesChart(
-        title: titles[metric],
+        title: title,
         unit: units[metric],
         // CL01/CL12：电量与次数属 energy，费用与均价属 cost。
         hue: metric >= 1 && metric <= 2
             ? MileafDataDomain.cost.hue
             : MileafDataDomain.energy.hue,
         subtitle: '按结束日期统计',
-        times: [for (final bucket in buckets) bucket.bucketStart],
+        times: times,
         series: [
           ChartSeries(
-            label: titles[metric],
+            label: title,
             values: values,
             style: metric == 2 ? ChartSeriesStyle.line : ChartSeriesStyle.bars,
           ),
         ],
-        semanticsLabel: '${titles[metric]}图表，单位${units[metric]}，按结束日。',
+        semanticsLabel: '$title图表，单位${units[metric]}，按结束日。',
         controls: _metricControls(),
         plotKey: const ValueKey('charging-topic-plot'),
         selectedIndex: selected,
@@ -676,17 +691,12 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         height: MileafLayout.largeText(context)
             ? 240
             : MileafSpace.detailChartHeight,
-        tickLabel: tick,
-        // CP04：读数头单点日期走 DF1，不随图轴 DF9 缩写。
-        readoutDate: (time) =>
-            copy_dates.formatDay(scope.workspace.calendar!.local(time), today),
+        tickLabel: bucketTicks(displayWindow, calendar, now, times),
+        readoutDate: readDate,
         readout: (index) {
           if (index < 0 || index >= buckets.length) return '—';
           final value = values[index];
-          final date = copy_dates.formatDay(
-            scope.workspace.calendar!.local(buckets[index].bucketStart),
-            today,
-          );
+          final date = readDate(buckets[index].bucketStart);
           return switch (metric) {
             0 =>
               '$date ${value == null ? '—' : '${value.toStringAsFixed(1)} kWh'}',

@@ -23,6 +23,8 @@ import 'package:flutter/foundation.dart';
 import 'statistics_period.dart';
 import 'workspace.dart';
 import 'reading_scope.dart';
+import 'record_drill.dart';
+import 'copy/records.dart' as labels;
 
 /// A topic receives the same vehicle/calendar selection, never a derived total.
 class StatisticsInsightsContext {
@@ -57,6 +59,7 @@ class StatisticsInsightsPage extends StatefulWidget {
     required this.currency,
     required this.legacyBuilder,
     required this.initialSelection,
+    this.onDrive,
     this.topics = const {},
     this.initialTopic = 'overview',
     this.topBar,
@@ -66,6 +69,7 @@ class StatisticsInsightsPage extends StatefulWidget {
   /// A15「根页共用上下文与统计嵌入顶栏互斥」：嵌入专题（topic != 'overview'）
   /// 自带导航行作为顶栏，宿主外壳需要隐藏共用根顶栏；回到总览时恢复。
   final ValueChanged<bool>? onEmbeddedTopicChanged;
+  final ValueChanged<int>? onDrive;
   final Widget? topBar;
   final VehicleWorkspace workspace;
   final CurrencySettings currency;
@@ -92,6 +96,17 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   DateTime? pointAt;
   int point = 0;
   bool pointTouched = false;
+  String? pointZone;
+  void resetZone() {
+    final zone = workspace.calendar?.identifier;
+    if (zone != pointZone) {
+      pointZone = zone;
+      pointTouched = false;
+      pointAt = null;
+      point = 0;
+    }
+  }
+
   int sequence = 0, revision = 0;
   bool busy = false;
   bool foregrounding = false;
@@ -102,6 +117,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   void initState() {
     super.initState();
     revision = workspace.revision;
+    pointZone = workspace.calendar?.identifier;
     initCostReading();
     workspace.addCostReader(refreshCost);
     topic = widget.initialTopic;
@@ -165,6 +181,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     if (revision != workspace.revision ||
         old.initialTopic != widget.initialTopic) {
       revision = workspace.revision;
+      resetZone();
       if (old.initialTopic != widget.initialTopic) {
         topic = widget.initialTopic;
         selection = widget.initialSelection;
@@ -221,6 +238,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     revision = workspace.revision;
     final costChanged = costPending;
     if (staleCalendar) {
+      resetZone();
       loadedWindow = null;
       current = null;
       reference = null;
@@ -901,9 +919,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                             footer: Padding(
                               padding: const EdgeInsets.fromLTRB(
                                 MileafSpace.s8,
+                                0,
+                                MileafSpace.s8,
                                 MileafSpace.s4,
-                                MileafSpace.s8,
-                                MileafSpace.s8,
                               ),
                               child: _mileageChartTile(
                                 enhanced,
@@ -1124,39 +1142,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         : insights.DrivingStats.fromJson(other).buckets
               .map<num?>((b) => b.distanceKm.toDouble())
               .toList();
-    // CP04 DF9：日级图轴刻度走共享格式化器，时间按站点日历本地化。
-    final today = cal.local(workspace.session.now());
-    final axisLabels = copy.formatAxisDayTicks([
-      for (final time in times) cal.local(time),
-    ], today);
-    String bucketLabel(DateTime time) {
-      final local = cal.local(time);
-      if (window.bucket == 'month') return copy.formatMonth(local, today);
-      if (window.bucket == 'week') {
-        final first = time.isBefore(window.from) ? window.from : time;
-        final next = cal.midnight(local, nextDays: 7);
-        final end = next.isAfter(window.to) ? window.to : next;
-        return copy.formatRange(
-          cal.local(first),
-          cal.local(end.subtract(const Duration(microseconds: 1))),
-          today: today,
-        );
-      }
-      return copy.formatDay(local, today);
-    }
-
-    String tick(DateTime time) {
-      if (window.bucket == 'month') {
-        return copy.formatAxisMonth(cal.local(time), today);
-      }
-      if (window.bucket == 'week') {
-        return copy.formatAxisWeekBucket(cal.local(time), today);
-      }
-      for (var i = 0; i < times.length; i++) {
-        if (times[i] == time) return axisLabels[i];
-      }
-      return copy.formatDay(cal.local(time), today);
-    }
+    final now = workspace.session.now();
+    final tick = bucketTicks(window, cal, now, times);
+    String bucketLabel(DateTime time) => bucketReadout(window, cal, now, time);
 
     var selected = times.isEmpty ? 0 : times.length - 1;
     for (var i = times.length - 1; i >= 0; i--) {
@@ -1166,10 +1154,48 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       }
     }
     if (pointTouched && times.isNotEmpty) selected = _selectedPoint(times);
+    final records =
+        recordBasis(current, workspace, charging: false) != null &&
+            (enhanced.buckets.elementAtOrNull(selected)?.drives ?? 0) > 0
+        ? recordWindow(window, cal, times[selected])
+        : null;
     return Semantics(
       label: comparable ? '$title，本期与参照' : title,
       child: TimeSeriesChart(
         key: const ValueKey('statistics-insights-chart-frame'),
+        onActivateSelected: records != null && window.bucket == 'day'
+            ? () => openDriveRecords(
+                context,
+                workspace,
+                records,
+                widget.onDrive,
+                title,
+              )
+            : null,
+        activationIcon: MileafIconName.route,
+        activationLabel: labels.allDrives,
+        trailing: records == null || window.bucket == 'day'
+            ? null
+            : TextButton.icon(
+                icon: MileafIcon(
+                  MileafIconName.route,
+                  size: MileafIconMetrics.inline,
+                  color: context.colors.accentStrong,
+                ),
+                onPressed: () => openDriveRecords(
+                  context,
+                  workspace,
+                  records,
+                  widget.onDrive,
+                  title,
+                ),
+                label: Text(
+                  recordLabel(workspace, records),
+                  semanticsLabel: copy.readRangeLabel(
+                    recordLabel(workspace, records),
+                  ),
+                ),
+              ),
         title: title,
         // CL12：根页主图跟着结论句的指标域（里程 = journey）；参照系列
         // 仍走中性 reference，不计入色相数（CL07）。

@@ -162,6 +162,7 @@ class ChipRow extends StatelessWidget {
                   top: 0,
                   width: metrics.contentWidth,
                   child: ChipTrackScope(
+                    compactInsets: _Metrics.compactInsets(count, equalWidth),
                     capsuleHeight: metrics.capsuleHeight,
                     child: Column(
                       children: [
@@ -239,6 +240,8 @@ class MileafPeriodRow extends StatelessWidget {
 
 /// 一次算清轨道、胶囊与格子几何；每个分段的文字宽度只量一次。
 class _Metrics {
+  static bool compactInsets(int count, bool equalWidth) =>
+      equalWidth && count == 5;
   const _Metrics({
     required this.widths,
     required this.columns,
@@ -288,8 +291,13 @@ class _Metrics {
       natural.add(
         math.max(
           touch,
-          // 两侧 12 内边距，另留一档给 600 字重与像素取整。
-          painter.width + MileafSpace.s12 * 2 + MileafSpace.s4,
+          // 五项轨道收紧内边距，保留触控尺寸与字重余量。
+          painter.width +
+              (compactInsets(children.length, equalWidth)
+                      ? MileafSpace.s8
+                      : MileafSpace.s12) *
+                  2 +
+              MileafSpace.s4,
         ),
       );
       painter.dispose();
@@ -325,7 +333,9 @@ class _Metrics {
       } else if (children.length == 4) {
         // R27：四项能放一行就一行；只放得下三项时 2+2，不出现 3+1。
         if (columns == 3) columns = 2;
-      } else if (columns > 3) {
+      } else if (columns > 3 &&
+          !(compactInsets(children.length, equalWidth) &&
+              columns == children.length)) {
         // R27：折行时每行至多 3 项（5 项 3+2）。
         columns = 3;
       }

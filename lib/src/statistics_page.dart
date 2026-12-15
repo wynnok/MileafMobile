@@ -11,6 +11,8 @@ import 'design/semantic.dart';
 import 'design/tokens.dart';
 import 'design/typography.dart';
 import 'statistics_period.dart';
+import 'record_drill.dart';
+import 'charging_page.dart';
 import 'statistics_usage_page.dart';
 import 'statistics_conditions_page.dart';
 import 'statistics_insights_page.dart';
@@ -61,6 +63,7 @@ class _StatisticsEntryState extends State<StatisticsPage> {
   @override
   Widget build(BuildContext context) {
     final page = StatisticsInsightsPage(
+      onDrive: widget.onDrive,
       topBar: widget.topBar,
       onEmbeddedTopicChanged: widget.onEmbeddedTopicChanged,
       workspace: widget.workspace,
@@ -80,6 +83,7 @@ class _StatisticsEntryState extends State<StatisticsPage> {
         'parking': (context) => ParkingObservationPage(context: context),
       },
       legacyBuilder: (selection) => _LegacyStatisticsPage(
+        onDrive: widget.onDrive,
         workspace: widget.workspace,
         currency: widget.currency,
         initialKind: widget.initialKind,
@@ -96,6 +100,7 @@ class _StatisticsEntryState extends State<StatisticsPage> {
 /// and components: no C tiles, cards or chart copies.
 class _LegacyStatisticsPage extends StatefulWidget {
   const _LegacyStatisticsPage({
+    required this.onDrive,
     required this.workspace,
     required this.currency,
     required this.initialKind,
@@ -105,6 +110,7 @@ class _LegacyStatisticsPage extends StatefulWidget {
   final CurrencySettings currency;
   final int initialKind;
   final StatisticsSelection initialSelection;
+  final ValueChanged<int>? onDrive;
   @override
   State<_LegacyStatisticsPage> createState() => _StatisticsPageState();
 }
@@ -141,6 +147,7 @@ class _StatisticsPageState extends State<_LegacyStatisticsPage> {
           children: [
             for (final index in [0, 1])
               _StatisticsView(
+                onDrive: widget.onDrive,
                 workspace: widget.workspace,
                 currency: widget.currency,
                 kind: index == 0 ? 'driving' : 'charging',
@@ -156,6 +163,7 @@ class _StatisticsPageState extends State<_LegacyStatisticsPage> {
 
 class _StatisticsView extends StatefulWidget {
   const _StatisticsView({
+    required this.onDrive,
     required this.workspace,
     required this.currency,
     required this.kind,
@@ -167,6 +175,7 @@ class _StatisticsView extends StatefulWidget {
   final String kind;
   final bool active;
   final StatisticsSelection initialSelection;
+  final ValueChanged<int>? onDrive;
   @override
   State<_StatisticsView> createState() => _StatisticsViewState();
 }
@@ -286,6 +295,13 @@ class _StatisticsViewState extends State<_StatisticsView>
         resultQuery!,
       );
       if (cached?.validUntil.isAfter(workspace.session.now()) ?? false) return;
+    }
+    if (resultZone != null && resultZone != calendar.identifier) {
+      for (final sample in [driving, consumption, charging, classification]) {
+        sample.at = null;
+        sample.index = 0;
+      }
+      reset = true;
     }
     final attempt = ++sequence;
     final requestedSelection = selection;
@@ -515,40 +531,22 @@ class _StatisticsViewState extends State<_StatisticsView>
     );
   }
 
-  /// CP04 DF9：日级图轴走共享格式化器（首刻度与每月首刻度 M月D日，其余
-  /// D日）；刻度时间先按站点日历本地化，再按原始时间对位。
-  String _tickLabel(
-    CalendarContext calendar,
-    List<DateTime> times,
-    DateTime t,
-  ) {
-    final today = calendar.local(workspace.session.now());
-    final labels = copy_dates.formatAxisDayTicks([
-      for (final time in times) calendar.local(time),
-    ], today);
-    for (var i = 0; i < times.length; i++) {
-      if (times[i] == t) return labels[i];
-    }
-    return copy_dates.formatDay(calendar.local(t), today);
-  }
+  String _readoutDate(CalendarContext calendar, DateTime t) =>
+      bucketReadout(_actualWindow, calendar, workspace.session.now(), t);
 
-  /// CP04：读数头单点日期走 DF1，不随图轴 DF9 缩写。
-  String _readoutDate(CalendarContext calendar, DateTime t) => copy_dates
-      .formatDay(calendar.local(t), calendar.local(workspace.session.now()));
+  StatisticsWindow get _actualWindow {
+    final query = resultQuery!;
+    return StatisticsWindow(
+      DateTime.parse(query['from']!),
+      DateTime.parse(query['to']!),
+      query['bucket']!,
+    ).effective(result!.body);
+  }
 
   String _range(CalendarContext calendar) {
     final query = resultQuery;
     if (query == null) return '';
-    final window = StatisticsWindow(
-      DateTime.parse(query['from']!),
-      DateTime.parse(query['to']!),
-      query['bucket']!,
-    );
-    return window
-            .effective(result!.body)
-            .range(calendar, workspace.session.now())
-            ?.text ??
-        '';
+    return _actualWindow.range(calendar, workspace.session.now())?.text ?? '';
   }
 
   List<Widget> _driving(
@@ -578,6 +576,12 @@ class _StatisticsViewState extends State<_StatisticsView>
       _ => 0,
     };
     final point = driving.resolve(times);
+    final records =
+        recordBasis(result?.body, workspace, charging: false) != null &&
+            values.elementAtOrNull(point) != null &&
+            buckets[point].drives > 0
+        ? recordWindow(_actualWindow, calendar, times[point])
+        : null;
     return [
       Padding(
         padding: const EdgeInsets.only(top: MileafSpace.s8),
@@ -624,10 +628,26 @@ class _StatisticsViewState extends State<_StatisticsView>
           (index) => setState(() => drivingMetric = index),
         ),
         plotKey: const ValueKey('driving-statistics-chart'),
-        tickLabel: (t) => _tickLabel(calendar, times, t),
+        tickLabel: bucketTicks(
+          _actualWindow,
+          calendar,
+          workspace.session.now(),
+          times,
+        ),
         readoutDate: (t) => _readoutDate(calendar, t),
         selectedIndex: point,
         onSelected: (index) => setState(() => driving.select(times, index)),
+        activationIcon: MileafIconName.route,
+        activationLabel: records == null ? '' : recordLabel(workspace, records),
+        onActivateSelected: records == null
+            ? null
+            : () => openDriveRecords(
+                context,
+                workspace,
+                records,
+                widget.onDrive,
+                title,
+              ),
         readout: (index) =>
             '$title读数 '
             '${index < values.length ? number(values[index], unit, decimals: decimals) : '—'}',
@@ -704,7 +724,12 @@ class _StatisticsViewState extends State<_StatisticsView>
           ],
           semanticsLabel: '净电耗与毛电耗图表',
           plotKey: const ValueKey('driving-consumption-chart'),
-          tickLabel: (t) => _tickLabel(calendar, times, t),
+          tickLabel: bucketTicks(
+            _actualWindow,
+            calendar,
+            workspace.session.now(),
+            times,
+          ),
           readoutDate: (t) => _readoutDate(calendar, t),
           selectedIndex: point,
           onSelected: (index) =>
@@ -769,6 +794,21 @@ class _StatisticsViewState extends State<_StatisticsView>
         },
     ];
     final point = charging.resolve(times);
+    final owner = workspace.session.current;
+    final meta = owner == null
+        ? null
+        : workspace.cache.peek(owner, 'meta', const {});
+    final basis = recordBasis(result?.body, workspace, charging: true);
+    final records =
+        meta != null &&
+            supportsChargingRecords(meta.body) &&
+            basis != null &&
+            values.elementAtOrNull(point) != null &&
+            buckets[point].sessions > 0 &&
+            (chargingMetric != 2 ||
+                richer?.buckets[point].costKnownSessions != 0)
+        ? recordWindow(_actualWindow, calendar, times[point])
+        : null;
     // 没有一条记录带电量就是未知；真实 0 保留 0。
     final energyMissing =
         richer != null && richer.totals.energyKnownSessions == 0;
@@ -823,10 +863,29 @@ class _StatisticsViewState extends State<_StatisticsView>
           (index) => setState(() => chargingMetric = index),
         ),
         plotKey: const ValueKey('charging-statistics-chart'),
-        tickLabel: (t) => _tickLabel(calendar, times, t),
+        tickLabel: bucketTicks(
+          _actualWindow,
+          calendar,
+          workspace.session.now(),
+          times,
+        ),
         readoutDate: (t) => _readoutDate(calendar, t),
         selectedIndex: point,
         onSelected: (index) => setState(() => charging.select(times, index)),
+        activationIcon: MileafIconName.bolt,
+        activationLabel: records == null
+            ? ''
+            : recordLabel(workspace, records, charging: true),
+        onActivateSelected: records == null
+            ? null
+            : () => openChargeRecords(
+                context,
+                workspace,
+                widget.currency,
+                records,
+                basis!,
+                metric: titles[chargingMetric],
+              ),
         readout: (index) {
           final value = index < values.length ? values[index] : null;
           if (chargingMetric >= 2) {
@@ -1001,7 +1060,12 @@ class _StatisticsViewState extends State<_StatisticsView>
           ],
           semanticsLabel: 'AC 与 DC 时间分布图表',
           plotKey: const ValueKey('charging-classification-chart'),
-          tickLabel: (t) => _tickLabel(calendar, times, t),
+          tickLabel: bucketTicks(
+            _actualWindow,
+            calendar,
+            workspace.session.now(),
+            times,
+          ),
           readoutDate: (t) => _readoutDate(calendar, t),
           selectedIndex: point,
           onSelected: (index) =>

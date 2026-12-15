@@ -39,13 +39,16 @@ MockClient shellClient({List<Uri>? calls}) => MockClient((request) async {
   if (path.endsWith('/meta')) return _ok(fixture('meta'));
   if (path.endsWith('/summary')) return _ok(fixture('summary'));
   if (path.endsWith('/stats')) {
-    return _ok(
-      fixture(
-        request.url.queryParameters['kind'] == 'charging'
-            ? 'charging-stats'
-            : 'driving-stats',
-      ),
-    );
+    final query = request.url.queryParameters;
+    if (query['kind'] == 'charging') return _ok(fixture('charging-stats'));
+    // The shared sample uses January–April monthly timestamps. AP07 reads
+    // daily buckets, so anchor them inside the actual requested window.
+    final data = fixture('driving-stats') as Map<String, dynamic>;
+    final start = DateTime.parse(query['from']!);
+    for (final (i, bucket) in (data['buckets'] as List).indexed) {
+      bucket['bucket_start'] = start.add(Duration(days: i)).toIso8601String();
+    }
+    return _ok(data);
   }
   if (path.endsWith('/drives')) return _ok(fixture('drives'));
   if (path.endsWith('/charging-sessions')) {
