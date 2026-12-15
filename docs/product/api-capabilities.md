@@ -4,7 +4,7 @@
 
 **代码事实**　Server `ccc4d3c` 的 [0.4.0 契约](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/api/openapi-0.4.0.json)与[实现说明](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/product/owner-experience-spec.md)已有以下只读能力。上游文件摘要与[费用切片来源](../contracts/openapi-charging-cost-0.4.0-source.json)一致，Mobile 的该切片仅冻结费用写入。下表是[增量规格](../specs/owner-experience.md)的接入依据，未验证实际部署。早期 OE 提案中的路径、字段和顺序以本表接续。
 
-Mobile 已单独冻结 [OE01、OE02、OE06 与 meta 的只读切片](../contracts/openapi-owner-0.4.0.json)，见[来源与生成命令](../contracts/openapi-owner-0.4.0-source.json)和 [S03 调用说明](../implementation/owner-experience/S03.md)。本次仅交付数据层，页面由 A06–A09 接入。OE03–OE05 留给 B 批。
+Mobile 已单独冻结 [OE01、OE02、OE06 与 meta 的只读切片](../contracts/openapi-owner-0.4.0.json)，见[来源与生成命令](../contracts/openapi-owner-0.4.0-source.json)和 [S03 调用说明](../implementation/owner-experience/S03.md)。[S06](../implementation/owner-experience/S06.md) 至 [S08](../implementation/owner-experience/S08.md) 已接入 A06–A09 页面。OE03–OE05 留给 B 批。
 
 读取 `/v1/meta` 的 `owner_experience`，识别 `contract_version=owner-experience-v1` 后按 `features` 中的单项布尔值启用。缺声明、未知契约或未声明项不启用对应扩展。响应仍须检查 `status` 和字段支持，`validation=synthetic_only` 表示仅合成验证。下表默认车辆路径前缀为 `/v1/vehicles/{vehicle_id}/`。
 
@@ -17,7 +17,7 @@ Mobile 已单独冻结 [OE01、OE02、OE06 与 meta 的只读切片](../contract
 | OE05 → OX-F05 | `drive_series`、`drive_elevation`、`speed_histogram` → `/v1/drives/{drive_id}` 下的 `/series`、详情自身和 `/speed-histogram` | 序列检查 `field_support`，爬升下降分别判定，速度按覆盖秒数分箱。 |
 | OE06 → OX-F06 | `software_updates` → `software-updates` | 全历史游标分页，无年度聚合。 |
 
-有区间的 OE 接口按请求实际跨度检查上限，再把结束裁至 `as_of`。固件及活动游标随原查询传递。费用写入沿用下节独立规则，不能从 OE 开关推断写权限。
+有区间的 OE 接口按请求实际跨度检查上限，再把结束裁至 `as_of`。固件及活动游标随原查询传递。活动分页保留首次请求的 `to`，覆盖判断采用首屏回显的实际 `to`。费用写入沿用下节独立规则，不能从 OE 开关推断写权限。
 
 ## 2026-11-04：有限充电费用补录
 

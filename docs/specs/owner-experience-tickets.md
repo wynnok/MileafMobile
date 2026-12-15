@@ -2,7 +2,7 @@
 
 2026-12-14 · [ADR 0022](../adr/0022-owner-experience.md) · [验收规格](owner-experience.md) · [能力对照](../product/api-capabilities.md)
 
-[A00–A06 已本地交付](../implementation/README.md#1-交付总账)。[S05](../implementation/owner-experience/S05.md) 对应 A04，[S06](../implementation/owner-experience/S06.md) 对应 A06。A 为首批，B 为后续体验，C 为跨记录与隐私。批次表示建议顺序，不锁定版本。下表条款省略 `OX-`，每票同时适用 C01–C05。依赖列是前置交付，不要求等待同批其他无关工作。
+[A00–A09 已本地交付](../implementation/README.md#1-交付总账)。[S07](../implementation/owner-experience/S07.md) 对应 A07，[S08](../implementation/owner-experience/S08.md) 对应 A08、A09。S09（A10）接手首批收口。A 为首批，B 为后续体验，C 为跨记录与隐私。批次表示建议顺序，不锁定版本。下表条款省略 `OX-`，每票同时适用 C01–C05。依赖列是前置交付，不要求等待同批其他无关工作。
 
 ## A 首批组合
 
@@ -51,7 +51,7 @@
 ## 文件归属与多会话交接
 
 - 默认逐票串行。若分会话，首批最多两路，A00 后一路做 A01–A04，另一路做 A05，A03 和 A05 交付后再接 A06。A05 持有契约提取、生成类型及能力解析，交接后页面票只消费这些类型。A02 持有共用日期控件，A03 持有跨页导航和图表动作，A04 持有缺费列表接线。
-- 共享的 `overview_page.dart` 及其测试按 A01 → A02 → A03 → A06 → A08 交接。A06 交出历史页后由 A07 完成联动，A08 交出车况页后由 A09 接入固件。A07 与 A08 可并行。S07 持有电量历史页及时间线，在历史页接入活动并判断两路能力。S08 持有概览车况卡及车况与固件页，负责概览中只有时间线能力时的入口和相关测试。共同遵循 [S06 交接](../implementation/owner-experience/S06.md)。
+- 共享的 `overview_page.dart` 及其测试按 A01 → A02 → A03 → A06 → A08 交接。[S06 交接](../implementation/owner-experience/S06.md)已完成。S07 持有历史页与时间线，S08 在概览接入两路历史能力与独立车况入口。S09 结合 A03、A04、A07、A09 复核跨页往返、单项能力和首屏预算，含 AP08 安全区偏差。
 - B、C 批按上表功能范围认领页面、契约切片和对应测试，依赖满足且文件不重叠时最多两票并行。共用组件、生成入口和同一测试文件一次只由一票写入。收口票汇总跨页测试、证据和索引，修复交原票负责。
 
 ## 复用的会话提示词

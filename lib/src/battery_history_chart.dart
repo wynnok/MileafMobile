@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'activity_timeline.dart';
+import 'activity_timeline_section.dart' show activityKindHue;
 import 'battery_history.dart';
 import 'copy/battery.dart' as copy;
 import 'design/components/components.dart';
@@ -26,6 +29,8 @@ class BatteryHistoryChart extends StatelessWidget {
     required this.tickLabel,
     this.semanticsLabel,
     this.height,
+    this.activityBands = const [],
+    this.highlightedEventId,
   });
 
   final BatterySeries series;
@@ -37,13 +42,22 @@ class BatteryHistoryChart extends StatelessWidget {
   final String? semanticsLabel;
   final double? height;
 
+  /// Activity intersections clipped to [series.from]–[series.to], with lanes.
+  final List<ActivityChartSpan> activityBands;
+
+  /// The event whose time range is highlighted on the chart.
+  final String? highlightedEventId;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
     final large = MileafLayout.largeText(context);
+    final bandReserve = _ActivityBandLayout(activityLaneCount(activityBands))
+        .reserve;
     final chartHeight =
-        height ?? (large ? 240.0 : MileafSpace.detailChartHeight);
+        (height ?? (large ? 240.0 : MileafSpace.detailChartHeight)) +
+        bandReserve;
     final axisStyle = type.caption.copyWith(color: colors.textFaint);
     final scaler = MediaQuery.textScalerOf(context);
     final domain = batteryValueDomain(series);
@@ -114,6 +128,8 @@ class BatteryHistoryChart extends StatelessWidget {
                     colors: colors,
                     line: line,
                     tickLabel: tickLabel,
+                    activityBands: activityBands,
+                    highlightedEventId: highlightedEventId,
                   ),
                 ),
               ),
@@ -220,6 +236,20 @@ Size _measureAxis(String text, TextStyle style, TextScaler scaler) {
   return size;
 }
 
+/// 事件带在测量与绘制时共用同一套几何：泳道高度、带与曲线间距、底部预留。
+class _ActivityBandLayout {
+  const _ActivityBandLayout(this.lanes);
+
+  final int lanes;
+
+  double get gap => lanes == 0 ? 0.0 : MileafSpace.s8;
+
+  double get height =>
+      lanes == 0 ? 0.0 : lanes * MileafSpace.s8 + (lanes - 1) * MileafSpace.s4;
+
+  double get reserve => lanes == 0 ? 0.0 : gap + height + MileafSpace.s8;
+}
+
 class _BatteryHistoryPainter extends CustomPainter {
   _BatteryHistoryPainter({
     required this.series,
@@ -232,6 +262,8 @@ class _BatteryHistoryPainter extends CustomPainter {
     required this.colors,
     required this.line,
     required this.tickLabel,
+    required this.activityBands,
+    required this.highlightedEventId,
   });
 
   final BatterySeries series;
@@ -244,6 +276,8 @@ class _BatteryHistoryPainter extends CustomPainter {
   final MileafColors colors;
   final Color line;
   final String Function(DateTime time) tickLabel;
+  final List<ActivityChartSpan> activityBands;
+  final String? highlightedEventId;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -253,10 +287,14 @@ class _BatteryHistoryPainter extends CustomPainter {
       MileafSpace.s8,
       axisSize.height / 2 + MileafSpace.inline2,
     );
-    // 底部留出完整一行刻度文字，X 轴不再与右缘最低一档 Y 刻度挤在同一个角。
+    // 底部先为事件带留出泳道，再留出完整一行刻度文字，X 轴不与 Y 刻度挤角。
+    final bandLayout = _ActivityBandLayout(activityLaneCount(activityBands));
+    final laneCount = bandLayout.lanes;
+    final bandGap = bandLayout.gap;
+    final bandReserve = bandLayout.reserve;
     final bottomPad = math.max(
       MileafSpace.s24,
-      axisSize.height + MileafSpace.s8,
+      axisSize.height + MileafSpace.s8 + bandReserve,
     );
     final plot = Rect.fromLTRB(
       0,
@@ -289,6 +327,27 @@ class _BatteryHistoryPainter extends CustomPainter {
         Rect.fromLTRB(left, plot.top, math.max(left + .5, right), plot.bottom),
         bandPaint,
       );
+    }
+
+    // 选中活动：在整个绘图区用淡色块 + 细边标出它的显示交集。
+    for (final span in activityBands) {
+      if (span.eventId != highlightedEventId) continue;
+      final left = xOf(span.start);
+      final right = math.min(plot.right, math.max(left + 1, xOf(span.end)));
+      final rect = Rect.fromLTRB(left, plot.top, right, plot.bottom);
+      final hue = activityKindHue(span.kind);
+      canvas.drawRect(
+        rect,
+        Paint()..color = hue.solid(colors).withValues(alpha: .16),
+      );
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = MileafChartGrammar.selectionLine
+          ..color = hue.strong(colors),
+      );
+      break;
     }
 
     // 中部参考线：帮助读高度，不参与读数。
@@ -357,6 +416,29 @@ class _BatteryHistoryPainter extends CustomPainter {
       );
     }
 
+    // 图下事件带：每条活动只看它与曲线时间范围的交集。最多三条泳道，
+    // 更多重叠由 activityMaxChartLanes 的折叠规则处理；短事件保留最小宽度。
+    if (laneCount > 0) {
+      final laneHeight = MileafSpace.s8;
+      final bandTop = plot.bottom + bandGap;
+      for (final span in activityBands) {
+        final lane = span.lane.clamp(0, laneCount - 1);
+        final top = bandTop + lane * (laneHeight + MileafSpace.s4);
+        final left = xOf(span.start);
+        final right = math.min(plot.right, math.max(left + 2, xOf(span.end)));
+        final hue = activityKindHue(span.kind);
+        final highlighted = span.eventId == highlightedEventId;
+        final color = highlighted ? hue.strong(colors) : hue.solid(colors);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(left, top, right, top + laneHeight),
+            const Radius.circular(MileafRadius.xs),
+          ),
+          Paint()..color = color.withValues(alpha: highlighted ? 1 : .72),
+        );
+      }
+    }
+
     // 坐标文字：X 轴首中末三处，Y 轴右缘三档。
     Size label(String text, Offset anchor, {double align = 0}) {
       final painter = TextPainter(
@@ -419,7 +501,7 @@ class _BatteryHistoryPainter extends CustomPainter {
         tickLabels[index],
         Offset(
           xOf(times[index]),
-          plot.bottom + axisSize.height / 2 + MileafSpace.s4,
+          plot.bottom + bandReserve + axisSize.height / 2 + MileafSpace.s4,
         ),
         align: align,
       );
@@ -433,5 +515,7 @@ class _BatteryHistoryPainter extends CustomPainter {
       oldDelegate.colors != colors ||
       oldDelegate.domain != domain ||
       oldDelegate.textScaler != textScaler ||
-      oldDelegate.axisStyle != axisStyle;
+      oldDelegate.axisStyle != axisStyle ||
+      oldDelegate.highlightedEventId != highlightedEventId ||
+      !listEquals(oldDelegate.activityBands, activityBands);
 }

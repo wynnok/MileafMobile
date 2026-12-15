@@ -28,6 +28,8 @@ import 'performance_trace.dart';
 import 'statistics_period.dart';
 import 'overview_period.dart';
 import 'battery_history_page.dart';
+import 'copy/vehicle_detail.dart' as vehicle_copy;
+import 'vehicle_detail_page.dart';
 import 'owner_reads.dart' show OwnerFeature, ownerFeatures;
 import 'workspace.dart';
 import 'reading_scope.dart';
@@ -99,6 +101,7 @@ class _OverviewPageState extends State<OverviewPage>
   bool pairedAvailable = false, coverageAvailable = false;
   bool chargeRecordsAvailable = false;
   bool batteryHistoryAvailable = false;
+  bool vehicleDetailAvailable = false;
   String? capabilityError;
   stats.DrivingStats? driving;
   charge.ChargingStats? charging;
@@ -170,8 +173,16 @@ class _OverviewPageState extends State<OverviewPage>
             charging is Map &&
             charging['contract_version'] == 'charging-experience-v1' &&
             charging['fields'] is Map;
-        batteryHistoryAvailable = ownerFeatures(result.body)
-            .contains(OwnerFeature.batteryHistory);
+        final features = ownerFeatures(result.body);
+        batteryHistoryAvailable =
+            features.contains(OwnerFeature.batteryHistory) ||
+            features.contains(OwnerFeature.activityTimeline);
+        vehicleDetailAvailable = features.any(
+          (feature) =>
+              feature == OwnerFeature.vehicleObservations ||
+              feature == OwnerFeature.environmentHistory ||
+              feature == OwnerFeature.softwareUpdates,
+        );
         capabilityError = null;
       });
     } catch (_) {
@@ -180,6 +191,7 @@ class _OverviewPageState extends State<OverviewPage>
           workspace.session.isCurrent(owner)) {
         chargeRecordsAvailable = false;
         batteryHistoryAvailable = false;
+        vehicleDetailAvailable = false;
         setState(() => capabilityError = '部分新数据暂不可用，已按基础数据显示');
       }
     }
@@ -695,25 +707,24 @@ class _OverviewPageState extends State<OverviewPage>
       'ideal' => '理想续航',
       _ => '续航口径未知',
     };
-    // S06：历史入口只在站点声明 battery_history 时出现。为了不改变首屏预算，
+    // 站点声明电量历史或活动时间线时显示历史入口。为了不改变首屏预算，
     // 入口是车况卡内「续航口径 / 记录时间」行尾的一枚文字动作，行高不变；
     // 电量仪表整体也可点，读屏与大字用户不必精确命中文字。
     Widget historyEntry() => Padding(
       padding: const EdgeInsets.only(left: MileafSpace.s8),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            battery_copy.historyTitle,
-            style: type.footnote.copyWith(color: colors.heroText),
-          ),
-          const SizedBox(width: MileafSpace.inline2),
-          MileafIcon(
-            MileafIconName.chevron,
-            size: MileafIconMetrics.inline,
-            color: colors.heroMuted,
-          ),
-        ],
+      child: _heroEntry(
+        context,
+        label: battery_copy.historyTitle,
+        onTap: _openBatteryHistory,
+      ),
+    );
+    Widget vehicleEntry() => Padding(
+      padding: const EdgeInsets.only(left: MileafSpace.s8),
+      child: _heroEntry(
+        context,
+        key: const ValueKey('overview-vehicle-detail-entry'),
+        label: vehicle_copy.pageTitle,
+        onTap: _openVehicleDetail,
       ),
     );
     final range = Column(
@@ -831,27 +842,30 @@ class _OverviewPageState extends State<OverviewPage>
                       copy.stateSince(workspace.calendar!.local(since), now),
                       style: timeStyle,
                     ),
+                  // S08：入口借用状态行剩余宽度，不新增一行，不挤走首屏绘图。
+                  if (vehicleDetailAvailable) vehicleEntry(),
                 ],
               ),
               const SizedBox(height: MileafSpace.s4),
-              _gauge(
-                child: large
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          range,
-                          const SizedBox(height: MileafSpace.s12),
-                          Align(alignment: Alignment.centerRight, child: arc),
-                        ],
-                      )
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(child: range),
-                          arc,
-                        ],
-                      ),
-              ),
+              large
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        range,
+                        const SizedBox(height: MileafSpace.s12),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: _gauge(child: arc),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: range),
+                        _gauge(child: arc),
+                      ],
+                    ),
               const SizedBox(height: MileafSpace.s8),
               Divider(
                 height: 1,
@@ -867,7 +881,34 @@ class _OverviewPageState extends State<OverviewPage>
     );
   }
 
-  /// S06：电量仪表与「电量历史」文字共享一个可点区域；能力关闭时原样返回。
+  /// 两个文字入口分开响应，电量仪表也能进入历史页。
+  Widget _heroEntry(
+    BuildContext context, {
+    required String label,
+    required VoidCallback onTap,
+    Key? key,
+  }) {
+    final colors = context.colors;
+    final type = context.type;
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(MileafRadius.sm),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: type.footnote.copyWith(color: colors.heroText)),
+          const SizedBox(width: MileafSpace.inline2),
+          MileafIcon(
+            MileafIconName.chevron,
+            size: MileafIconMetrics.inline,
+            color: colors.heroMuted,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _gauge({required Widget child}) {
     if (!batteryHistoryAvailable) return child;
     return InkWell(
@@ -879,7 +920,13 @@ class _OverviewPageState extends State<OverviewPage>
   }
 
   void _openBatteryHistory() {
-    openBatteryHistory(context, workspace);
+    openBatteryHistory(context, workspace, currency: widget.currency);
+  }
+
+  void _openVehicleDetail() {
+    final summary = data;
+    if (summary == null) return;
+    openVehicleDetail(context, workspace, summary: summary);
   }
 
   Widget _heroSkeleton() => _statusSurface(
