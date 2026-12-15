@@ -3,6 +3,8 @@ import 'dart:io';
 
 // Deliberately generates only this slice's DTO closure, from the frozen contract.
 void main(List<String> args) {
+  final strict = args.contains('--strict');
+  args = args.where((arg) => arg != '--strict').toList();
   final specOption = args.where((arg) => arg.startsWith('--spec=')).firstOrNull;
   final positional = args.where((arg) => !arg.startsWith('--spec=')).toList();
   final output = positional.isEmpty
@@ -36,7 +38,7 @@ void main(List<String> args) {
   }
   String camel(String s) =>
       s.replaceAllMapped(RegExp(r'_([a-z])'), (m) => m[1]!.toUpperCase());
-  String schemaName(String name) => !name.contains('__')
+  String schemaName(String name) => !name.contains('__') && !strict
       ? name
       : name
             .split(RegExp('_+'))
@@ -65,6 +67,10 @@ void main(List<String> args) {
   }
 
   String decodeValue(String input, Map<String, dynamic> s) {
+    if (strict && (s.containsKey('const') || s.containsKey('enum'))) {
+      final allowed = s['enum'] ?? [s['const']];
+      return 'choice($input, const ${jsonEncode(allowed)})';
+    }
     if (s['anyOf'] case final List values) {
       return '$input == null ? null : ${decodeValue(input, Map<String, dynamic>.from(values.firstWhere((v) => v['type'] != 'null')))}';
     }
@@ -82,8 +88,9 @@ void main(List<String> args) {
   }
 
   String decode(String name, Map<String, dynamic> s) {
+    final prefix = strict && s['default'] is Map ? '<String,dynamic>' : '';
     final input = s.containsKey('default')
-        ? "(json.containsKey('$name') ? json['$name'] : ${jsonEncode(s['default'])})"
+        ? "(json.containsKey('$name') ? json['$name'] : $prefix${jsonEncode(s['default'])})"
         : "json['$name']";
     return decodeValue(input, s);
   }
@@ -103,6 +110,14 @@ DateTime instant(dynamic value) {
   return DateTime.parse(text).toUtc();
 }
 ''');
+  if (strict) {
+    out.writeln('''
+T choice<T>(dynamic value, List<T> allowed) {
+  if (!allowed.contains(value)) { throw const FormatException('Unknown contract value'); }
+  return field<T>(value);
+}
+''');
+  }
   for (final name in selected) {
     final className = schemaName(name);
     final schema = schemas[name] as Map<String, dynamic>;

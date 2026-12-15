@@ -37,7 +37,7 @@ Key chargingLocationKey(Object locationId) =>
     ValueKey('charging-location-$locationId');
 
 class ChargingFilter {
-  DateTime? first, last;
+  StatisticsSelection selection = const StatisticsSelection.records();
 }
 
 /// A frozen statistics query opening the existing charging ledger.
@@ -122,7 +122,7 @@ class _ChargingPageState extends State<ChargingPage>
   /// against the buckets it is given, so a refresh keeps the point by date and
   /// only an explicit condition change drops it.
   DateTime? chartDayAt;
-  int recentDays = 30;
+  StatisticsSelection get selection => widget.filter.selection;
   int? matchedSessions;
   String? statsKey, locationsKey;
   DateTime? statsCheckedAt, locationsCheckedAt;
@@ -251,17 +251,12 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   void interval() {
-    final local = workspace.calendar!.local(workspace.session.now());
-    from = workspace.calendar!.midnight(
-      widget.filter.first ??
-          DateTime(local.year, local.month, local.day - recentDays + 1),
+    final window = selection.recordsWindow(
+      workspace.calendar!,
+      workspace.session.now(),
     );
-    final end = widget.filter.last;
-    final endBoundary = end == null
-        ? workspace.session.now().toUtc()
-        : workspace.calendar!.midnight(end, nextDays: 1);
-    final now = workspace.session.now().toUtc();
-    to = endBoundary.isAfter(now) ? now : endBoundary;
+    from = window.from;
+    to = window.to;
   }
 
   @override
@@ -424,9 +419,18 @@ class _ChargingPageState extends State<ChargingPage>
     };
   }
 
-  void applyFilters() {
+  void applyFilters({StatisticsSelection? dates}) {
+    final force = dates?.period == StatisticsPeriod.custom;
     setState(() {
-      searchTerm = search.text.trim();
+      if (dates == null) {
+        searchTerm = search.text.trim();
+      } else {
+        widget.filter.selection = dates;
+        interval();
+      }
+      activeError = null;
+      listRange = null;
+      loadedPages = 0;
       selectedDay = null;
       next = null;
       locationCursor = null;
@@ -441,10 +445,10 @@ class _ChargingPageState extends State<ChargingPage>
       loaded = false;
       chartDayAt = null;
     });
-    load();
-    loadStats();
-    loadLocations();
-    loadActive();
+    load(force: force);
+    loadStats(force: force);
+    loadLocations(force: force);
+    loadActive(force: force);
   }
 
   /// `is_active` only means the upstream charging process has no end time yet
@@ -488,6 +492,10 @@ class _ChargingPageState extends State<ChargingPage>
     final vehicle = workspace.selectedId;
     if (!expandedAvailable || owner == null || vehicle == null) return;
     final attempt = ++activeSequence;
+    if (!from.isBefore(to)) {
+      setState(activeItems.clear);
+      return;
+    }
     await loadVehicleState(force: force);
     if (!mounted ||
         !readingPresent ||
@@ -549,7 +557,7 @@ class _ChargingPageState extends State<ChargingPage>
         locations.clear();
         locationCursor = null;
         locationsLoading = false;
-        locationError = '充电地点最长支持 730 天的区间';
+        locationError = !from.isBefore(to) ? null : '充电地点最长支持 730 天的区间';
       });
       return;
     }
@@ -632,7 +640,7 @@ class _ChargingPageState extends State<ChargingPage>
         expandedStats = null;
         legacyStats = null;
         statsLoading = false;
-        statsError = '统计最长支持 730 天，请缩短时间段';
+        statsError = !from.isBefore(to) ? null : '统计最长支持 730 天，请缩短时间段';
       });
       return;
     }
@@ -840,6 +848,7 @@ class _ChargingPageState extends State<ChargingPage>
       next = null;
     }
     if (!from.isBefore(to)) {
+      sequence++;
       setState(() {
         error = '日期区间尚无已发生时间，请调整日期';
         loading = false;
@@ -988,56 +997,6 @@ class _ChargingPageState extends State<ChargingPage>
     await load(force: true, preservePages: listRange == _range);
   }
 
-  Future<void> filterDates() async {
-    final calendar = workspace.calendar!;
-    final today = calendar.local(workspace.session.now());
-    final last = DateTime(today.year, today.month, today.day);
-    // R27/PD10：三套日期输入合并为共享弹层。默认区间沿用本页的原窗口；归期
-    // 口径与原校验（开始不晚于结束、不选未来日期）由本页注入，730 天上限仍由
-    // 统计与地点的读取路径执行，组件不内置业务规则。
-    final initial = DateTimeRange(
-      start:
-          widget.filter.first ?? DateTime(today.year, today.month, today.day),
-      end: widget.filter.last ?? last,
-    );
-    final range = await readingEditor(
-      () => showMileafDateRangeSheet(
-        context: context,
-        initialRange: initial,
-        firstDate: DateTime(1900),
-        lastDate: last,
-        today: today,
-        validator: (start, end) {
-          if (end.isAfter(last)) return '结束日期不能晚于今天';
-          if (start.isAfter(end)) return '开始日期不能晚于结束日期';
-          if (start.year < 1970) return '开始日期不能早于 1970 年';
-          return null;
-        },
-      ),
-    );
-    if (!mounted || range == null) return;
-    widget.filter.first = range.start;
-    widget.filter.last = range.end;
-    interval();
-    items.clear();
-    next = null;
-    loaded = false;
-    selectedDay = null;
-    matchedSessions = null;
-    expandedStats = null;
-    legacyStats = null;
-    statsKey = null;
-    chartDayAt = null;
-    locationsKey = null;
-    locations.clear();
-    await Future.wait([
-      load(force: true),
-      loadStats(force: true),
-      if (expandedAvailable) loadLocations(force: true),
-      if (expandedAvailable) loadActive(force: true),
-    ]);
-  }
-
   String number(num? v, String unit) => v == null ? '—' : '${decimal(v)} $unit';
   DateTime get _today => workspace.calendar!.local(workspace.session.now());
   String recordDay(DateTime value) =>
@@ -1080,6 +1039,9 @@ class _ChargingPageState extends State<ChargingPage>
   /// [_accountCellsCard]）；充入均价的口径限定语随格就近出现（CP08）。
   Widget _accountCard(expanded.ChargingStats stats) {
     final total = stats.totals;
+    final range = StatisticsWindow(from, to, 'day')
+        .capped(stats.query.from, stats.query.to)
+        .range(workspace.calendar!, workspace.session.now());
     final missing = total.cost == null || total.costKnownSessions == 0;
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -1099,10 +1061,7 @@ class _ChargingPageState extends State<ChargingPage>
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  terms.recordedCost,
-                  style: type.subheadline.copyWith(color: colors.textSecondary),
-                ),
+                MileafPeriodHeader(label: terms.recordedCost, range: range),
                 const SizedBox(height: MileafSpace.s4),
                 // S06：0 元是真实 0，只有「无费用记录」才显示 —。
                 MileafNumber(
@@ -1673,49 +1632,41 @@ class _ChargingPageState extends State<ChargingPage>
   }
 
   Widget _periodRow() {
-    StatusChip chip(String label, int days) => StatusChip(
-      label: label,
-      selected: widget.filter.first == null && recentDays == days,
-      onTap: () {
-        recentDays = days;
-        widget.filter.first = null;
-        widget.filter.last = null;
-        interval();
-        applyFilters();
-      },
-    );
     final zone = workspace.calendar!;
-    final start = zone.local(from);
-    final end = zone.local(to.subtract(const Duration(microseconds: 1)));
-    final range = copy.formatRange(start, end);
-    final date = StatusChip(
-      // CP06「同一位置的同类操作用同一个词」：四个根页期间行的自定义入口
-      // 与行程页一致写「自定义」；完整区间与归期口径由语义标签补全。
-      label: '自定义',
-      selected: widget.filter.first != null,
-      semanticLabel: '自定义日期，$range，按${expandedAvailable ? '结束' : '开始'}日期统计',
-      onTap: filterDates,
-    );
+    final range = StatisticsWindow(
+      from,
+      to,
+      'day',
+    ).range(zone, workspace.session.now());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // R25/R27：期间分段占剩余宽度，行尾是唯一的刷新圆钮——四个根页的
-        // 期间行位置一致，不再出现「一行动作 + 一行胶囊」的两行结构。
-        MileafPeriodRow(
+        StatisticsPeriodControls(
+          selection: selection,
+          calendar: zone,
+          now: workspace.session.now(),
+          editor: readingEditor,
+          records: true,
+          minimumYear: 1970,
+          showRange: false,
+          onChanged: (dates) => applyFilters(dates: dates),
+          semanticLabel: range == null
+              ? null
+              : '自定义日期，${range.reading}，按${expandedAvailable ? '结束' : '开始'}日期统计',
           trailing: MileafIconButton(
             icon: MileafIconName.refresh,
             tooltip: '刷新充电',
             fill: MileafIconButtonFill.track,
             onPressed: loading ? null : refreshAll,
           ),
-          children: [
-            if (expandedAvailable) ...[chip('近30天', 30), chip('近7天', 7)],
-            date,
-          ],
         ),
-        if (widget.filter.first != null || !expandedAvailable) ...[
+        if (range != null && (expandedStats == null || recordsOnly)) ...[
           const SizedBox(height: MileafSpace.s8),
-          Text(range, style: context.type.footnote),
+          Text(
+            range.text,
+            semanticsLabel: range.reading,
+            style: context.type.footnote,
+          ),
         ],
       ],
     );
@@ -2238,20 +2189,13 @@ class _ChargingPageState extends State<ChargingPage>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _periodRow(),
-                    if (widget.filter.first != null)
+                    if (selection.period == StatisticsPeriod.custom)
                       Align(
                         alignment: Alignment.centerLeft,
                         child: TextButton(
-                          onPressed: () {
-                            widget.filter.first = null;
-                            widget.filter.last = null;
-                            recentDays = 30;
-                            interval();
-                            items.clear();
-                            next = null;
-                            loaded = false;
-                            applyFilters();
-                          },
+                          onPressed: () => applyFilters(
+                            dates: const StatisticsSelection.records(),
+                          ),
                           child: const Text('恢复近 30 天'),
                         ),
                       ),

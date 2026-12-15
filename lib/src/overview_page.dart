@@ -104,7 +104,7 @@ class _OverviewPageState extends State<OverviewPage>
   OverviewWindow? comparisonRange;
   stats.DrivingStats? comparisonDriving;
   CachedResult? comparisonResult;
-  OverviewPeriod period = OverviewPeriod.month;
+  StatisticsSelection period = const StatisticsSelection();
   stats.DrivingStats? comparison;
   String? comparisonError;
   bool comparing = false;
@@ -418,7 +418,11 @@ class _OverviewPageState extends State<OverviewPage>
         setState(() {
           driving = decoded;
           results[kind] = value;
-          ranges[kind] = requested;
+          ranges[kind] = requested.effective(
+            value.body,
+            calendar,
+            period.period,
+          );
         });
         unawaited(loadComparison(force: force));
       } else {
@@ -426,7 +430,11 @@ class _OverviewPageState extends State<OverviewPage>
         setState(() {
           charging = decoded;
           results[kind] = value;
-          ranges[kind] = requested;
+          ranges[kind] = requested.effective(
+            value.body,
+            calendar,
+            period.period,
+          );
         });
       }
     } catch (e) {
@@ -443,11 +451,13 @@ class _OverviewPageState extends State<OverviewPage>
     }
   }
 
-  Future<void> changePeriod(OverviewPeriod value) async {
+  Future<void> changePeriod(StatisticsSelection value) async {
     if (value == period) return;
     setState(() {
       scopeRevision++;
       period = value;
+      chartSelection = null;
+      chartSelectionAt = null;
       range = null;
       driving = null;
       charging = null;
@@ -563,9 +573,10 @@ class _OverviewPageState extends State<OverviewPage>
   String get _zone => workspace.calendar?.identifier ?? 'UTC';
 
   /// CP02 比较对象名称：名称必须与源码里实际的比较窗口一致。
-  /// 概览只有「本月 / 近7天」两个期间；AP06 核对表把 recent 的比较窗口定为前 7 天。
-  String get _compareName => terms.compareNameFor(period.name) ?? '上月同期';
-
+  String get _compareName =>
+      (period.offset == 0 ? terms.compareNameFor(period.period.name) : null) ??
+      _dayRange(ranges['driving']?.previous) ??
+      '前期';
   bool get _referenceValid =>
       comparison != null &&
       identical(comparisonRange, ranges['driving']) &&
@@ -877,40 +888,21 @@ class _OverviewPageState extends State<OverviewPage>
       top: MileafSpace.s16,
       bottom: MileafSpace.s4,
     ),
-    child: MileafPeriodRow(
+    child: StatisticsPeriodControls(
+      selection: period,
+      calendar: workspace.calendar!,
+      now: workspace.session.now(),
+      editor: readingEditor,
+      onChanged: changePeriod,
+      showRange: false,
       trailing: MileafIconButton(
         icon: MileafIconName.refresh,
         tooltip: '刷新概览',
         fill: MileafIconButtonFill.track,
         onPressed: loading ? null : () => loadSummary(force: true),
       ),
-      children: [
-        StatusChip(
-          label: '本月',
-          selected: period == OverviewPeriod.month,
-          onTap: () {
-            if (period != OverviewPeriod.month) {
-              chartSelection = null;
-              chartSelectionAt = null;
-              changePeriod(OverviewPeriod.month);
-            }
-          },
-        ),
-        StatusChip(
-          label: '近7天',
-          selected: period == OverviewPeriod.recent,
-          onTap: () {
-            if (period != OverviewPeriod.recent) {
-              chartSelection = null;
-              chartSelectionAt = null;
-              changePeriod(OverviewPeriod.recent);
-            }
-          },
-        ),
-      ],
     ),
   );
-
   ({String text, String? label, bool? up})? get _mileageDelta {
     final requested = ranges['driving'];
     final current = driving?.totals.distanceKm;
@@ -946,8 +938,9 @@ class _OverviewPageState extends State<OverviewPage>
     final value = driving?.totals.distanceKm;
     final parts = value == null ? '—' : grouped(value, decimals: 1);
     final drives = driving?.totals.drives;
-    final label = period == OverviewPeriod.month ? '本月驾驶' : '近 7 天驾驶';
+    final label = '${period.label}驾驶';
     final window = _rangeParts(ranges['driving']?.current);
+    final chargeDates = _rangeParts(ranges['charging']?.current);
     final semantic =
         '$label $parts 公里，${drives ?? '—'} ${terms.tripCount}，'
         '${_deltaSentence ?? ''}';
@@ -982,6 +975,10 @@ class _OverviewPageState extends State<OverviewPage>
               ),
             ],
             const SizedBox(height: MileafSpace.s16),
+            if (chargeDates != null &&
+                chargeDates != window &&
+                (metric == _Metric.charge || metric == _Metric.cost))
+              MileafPeriodHeader(label: terms.charging, range: chargeDates),
             mainChart(),
           ],
         ),
@@ -996,14 +993,7 @@ class _OverviewPageState extends State<OverviewPage>
   ({String text, String reading})? _rangeParts(StatisticsWindow? window) {
     final calendar = workspace.calendar;
     if (window == null || calendar == null) return null;
-    final from = calendar.local(window.from);
-    final to = calendar.local(
-      window.to.subtract(const Duration(microseconds: 1)),
-    );
-    return (
-      text: copy.formatRange(from, to),
-      reading: copy.formatRangeReading(from, to),
-    );
+    return window.range(calendar, workspace.session.now());
   }
 
   /// 一句比较（CP03 用「多/少/持平」写进句子里，不用箭头）。
@@ -1166,12 +1156,10 @@ class _OverviewPageState extends State<OverviewPage>
                   results['driving']!.body,
                   comparisonResult!.body,
                   workspace.calendar!,
-                  period == OverviewPeriod.month
-                      ? StatisticsPeriod.month
-                      : StatisticsPeriod.custom,
+                  period.period,
                 ));
         final range = _dayRange(comparisonRange?.previous);
-        referenceText = range == null
+        referenceText = range == null || label == range
             ? '$label ${amount(previous)}'
             : '$label $range，${amount(previous)}';
         final referenceSemantic = '${range ?? label} ${amount(previous)}';
@@ -1251,7 +1239,7 @@ class _OverviewPageState extends State<OverviewPage>
   String get _referenceLabel {
     final name = _compareName;
     final range = _dayRange(comparisonRange?.previous);
-    return range == null ? name : '$name $range';
+    return range == null || range == name ? name : '$name $range';
   }
 
   /// Keeps a deliberate point by its bucket date. When the calendar window
@@ -1507,10 +1495,11 @@ class _OverviewPageState extends State<OverviewPage>
   );
 
   Widget _continueSection() {
+    final range = ranges['driving'] ?? this.range;
     if (widget.onInsight == null || range == null) {
       return const SizedBox.shrink();
     }
-    void open(String topic) => widget.onInsight!.call(topic, range!.selection);
+    void open(String topic) => widget.onInsight!.call(topic, range.selection);
     // CL12：三行的身份图标按数据域取色——节奏 dwell、能耗与长期 efficiency；
     // 图标只复述行标题里的词义（节奏=钟、能耗与续航=叶），不改行文案。
     Widget row({
@@ -1685,9 +1674,7 @@ class _OverviewPageState extends State<OverviewPage>
         base.body,
         other.body,
         workspace.calendar!,
-        period == OverviewPeriod.month
-            ? StatisticsPeriod.month
-            : StatisticsPeriod.custom,
+        period.period,
       );
     } on FormatException {
       return false;

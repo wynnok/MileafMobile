@@ -1,0 +1,1829 @@
+{
+  "components": {
+    "schemas": {
+      "ActivityEvent": {
+        "properties": {
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "intersection_end": {
+            "format": "date-time",
+            "title": "Intersection End",
+            "type": "string"
+          },
+          "intersection_start": {
+            "format": "date-time",
+            "title": "Intersection Start",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "drive",
+              "charging_session",
+              "state_segment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "record_id": {
+            "title": "Record Id",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "online",
+                  "asleep",
+                  "offline"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "ongoing"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "state",
+          "record_id",
+          "started_at",
+          "ended_at",
+          "intersection_start",
+          "intersection_end",
+          "status"
+        ],
+        "title": "ActivityEvent",
+        "type": "object"
+      },
+      "BatteryHistoryPoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "ideal_range_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ideal Range Km"
+          },
+          "rated_range_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rated Range Km"
+          },
+          "soc_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soc Pct"
+          },
+          "source": {
+            "const": "position",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          },
+          "usable_soc_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usable Soc Pct"
+          }
+        },
+        "required": [
+          "at",
+          "source",
+          "source_id",
+          "soc_pct",
+          "usable_soc_pct",
+          "rated_range_km",
+          "ideal_range_km"
+        ],
+        "title": "BatteryHistoryPoint",
+        "type": "object"
+      },
+      "ChargingCapabilities": {
+        "properties": {
+          "contract_version": {
+            "const": "charging-experience-v1",
+            "default": "charging-experience-v1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "minimum_server_version": {
+            "const": "0.2.0",
+            "default": "0.2.0",
+            "title": "Minimum Server Version",
+            "type": "string"
+          },
+          "tested_schema_version": {
+            "default": 20260808090000,
+            "title": "Tested Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "ChargingCapabilities",
+        "type": "object"
+      },
+      "EnvironmentHistoryPoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "inside_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inside Temp C"
+          },
+          "outside_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outside Temp C"
+          },
+          "source": {
+            "const": "position",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "source",
+          "source_id",
+          "inside_temp_c",
+          "outside_temp_c"
+        ],
+        "title": "EnvironmentHistoryPoint",
+        "type": "object"
+      },
+      "FirmwareUpdate": {
+        "properties": {
+          "coverage": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "interval_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Seconds"
+          },
+          "previous_completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Completed At"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "ongoing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "started_at",
+          "ended_at",
+          "status",
+          "previous_completed_at",
+          "interval_seconds",
+          "coverage"
+        ],
+        "title": "FirmwareUpdate",
+        "type": "object"
+      },
+      "Freshness": {
+        "properties": {
+          "last_position_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Position At"
+          },
+          "last_state_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last State At"
+          }
+        },
+        "required": [
+          "last_position_at",
+          "last_state_at"
+        ],
+        "title": "Freshness",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LatestObservation": {
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricObservation"
+            },
+            "title": "Metrics",
+            "type": "object"
+          },
+          "sampled_at": {
+            "format": "date-time",
+            "title": "Sampled At",
+            "type": "string"
+          },
+          "source": {
+            "const": "position",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "source_id",
+          "sampled_at",
+          "metrics"
+        ],
+        "title": "LatestObservation",
+        "type": "object"
+      },
+      "Meta": {
+        "properties": {
+          "charging_experience": {
+            "$ref": "#/components/schemas/ChargingCapabilities"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "owner_experience": {
+            "$ref": "#/components/schemas/OwnerCapabilities"
+          },
+          "schema_ok": {
+            "default": true,
+            "title": "Schema Ok",
+            "type": "boolean"
+          },
+          "source_unit_of_length": {
+            "enum": [
+              "km",
+              "mi"
+            ],
+            "title": "Source Unit Of Length",
+            "type": "string"
+          },
+          "statistics_insights": {
+            "$ref": "#/components/schemas/StatisticsCapabilities"
+          },
+          "teslamate_schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teslamate Schema Version"
+          },
+          "tested": {
+            "title": "Tested",
+            "type": "boolean"
+          },
+          "units": {
+            "const": "metric",
+            "default": "metric",
+            "title": "Units",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "teslamate_schema_version",
+          "tested",
+          "source_unit_of_length",
+          "charging_experience",
+          "statistics_insights",
+          "owner_experience",
+          "freshness"
+        ],
+        "title": "Meta",
+        "type": "object"
+      },
+      "MetricObservation": {
+        "properties": {
+          "coverage": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "sampled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sampled At"
+          },
+          "source": {
+            "const": "position",
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "bar",
+              "°C"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "sampled_at",
+          "source",
+          "coverage",
+          "status"
+        ],
+        "title": "MetricObservation",
+        "type": "object"
+      },
+      "OwnerCapabilities": {
+        "properties": {
+          "contract_version": {
+            "const": "owner-experience-v1",
+            "default": "owner-experience-v1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Features",
+            "type": "object"
+          },
+          "minimum_server_version": {
+            "const": "0.4.0",
+            "default": "0.4.0",
+            "title": "Minimum Server Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "features"
+        ],
+        "title": "OwnerCapabilities",
+        "type": "object"
+      },
+      "OwnerResult_ActivityEvent_": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "deduplicated_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduplicated Points"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gaps"
+          },
+          "items": {
+            "default": [
+
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "output_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Points"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "raw_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Points"
+          },
+          "source_last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Last At"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_records",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": true,
+            "default": {
+              "max_gap_seconds": 300,
+              "provisional": true
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "validation": {
+            "const": "synthetic_only",
+            "default": "synthetic_only",
+            "title": "Validation",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "as_of",
+          "method",
+          "status"
+        ],
+        "title": "OwnerResult[ActivityEvent]",
+        "type": "object"
+      },
+      "OwnerResult_BatteryHistoryPoint_": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "deduplicated_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduplicated Points"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gaps"
+          },
+          "items": {
+            "default": [
+
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BatteryHistoryPoint"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "output_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Points"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "raw_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Points"
+          },
+          "source_last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Last At"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_records",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": true,
+            "default": {
+              "max_gap_seconds": 300,
+              "provisional": true
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "validation": {
+            "const": "synthetic_only",
+            "default": "synthetic_only",
+            "title": "Validation",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "as_of",
+          "method",
+          "status"
+        ],
+        "title": "OwnerResult[BatteryHistoryPoint]",
+        "type": "object"
+      },
+      "OwnerResult_EnvironmentHistoryPoint_": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "deduplicated_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduplicated Points"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gaps"
+          },
+          "items": {
+            "default": [
+
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentHistoryPoint"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "output_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Points"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "raw_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Points"
+          },
+          "source_last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Last At"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_records",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": true,
+            "default": {
+              "max_gap_seconds": 300,
+              "provisional": true
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "validation": {
+            "const": "synthetic_only",
+            "default": "synthetic_only",
+            "title": "Validation",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "as_of",
+          "method",
+          "status"
+        ],
+        "title": "OwnerResult[EnvironmentHistoryPoint]",
+        "type": "object"
+      },
+      "OwnerResult_FirmwareUpdate_": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "deduplicated_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduplicated Points"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gaps"
+          },
+          "items": {
+            "default": [
+
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FirmwareUpdate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "output_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Points"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "raw_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Points"
+          },
+          "source_last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Last At"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_records",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": true,
+            "default": {
+              "max_gap_seconds": 300,
+              "provisional": true
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "validation": {
+            "const": "synthetic_only",
+            "default": "synthetic_only",
+            "title": "Validation",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "as_of",
+          "method",
+          "status"
+        ],
+        "title": "OwnerResult[FirmwareUpdate]",
+        "type": "object"
+      },
+      "OwnerResult_LatestObservation_": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Coverage",
+            "type": "object"
+          },
+          "deduplicated_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deduplicated Points"
+          },
+          "gaps": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gaps"
+          },
+          "items": {
+            "default": [
+
+            ],
+            "items": {
+              "$ref": "#/components/schemas/LatestObservation"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "output_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Points"
+          },
+          "query": {
+            "additionalProperties": true,
+            "title": "Query",
+            "type": "object"
+          },
+          "raw_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Points"
+          },
+          "source_last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Last At"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_records",
+              "insufficient_data",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thresholds": {
+            "additionalProperties": true,
+            "default": {
+              "max_gap_seconds": 300,
+              "provisional": true
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "totals": {
+            "additionalProperties": true,
+            "default": {
+            },
+            "title": "Totals",
+            "type": "object"
+          },
+          "validation": {
+            "const": "synthetic_only",
+            "default": "synthetic_only",
+            "title": "Validation",
+            "type": "string"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "as_of",
+          "method",
+          "status"
+        ],
+        "title": "OwnerResult[LatestObservation]",
+        "type": "object"
+      },
+      "StatisticsCapabilities": {
+        "properties": {
+          "contract_version": {
+            "const": "statistics-insights-v1",
+            "default": "statistics-insights-v1",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "features": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Features",
+            "type": "object"
+          },
+          "minimum_server_version": {
+            "const": "0.3.0",
+            "default": "0.3.0",
+            "title": "Minimum Server Version",
+            "type": "string"
+          },
+          "tested_schema_version": {
+            "default": 20260808090000,
+            "title": "Tested Schema Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "features"
+        ],
+        "title": "StatisticsCapabilities",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "FastAPI",
+    "version": "0.4.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/meta": {
+      "get": {
+        "operationId": "meta_v1_meta_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Meta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Meta"
+      }
+    },
+    "/v1/vehicles/{vehicle_id}/battery-history": {
+      "get": {
+        "operationId": "battery_history_v1_vehicles__vehicle_id__battery_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Vehicle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_points",
+            "required": false,
+            "schema": {
+              "default": "480",
+              "title": "Max Points",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerResult_BatteryHistoryPoint_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Battery History",
+        "tags": [
+          "owner"
+        ]
+      }
+    },
+    "/v1/vehicles/{vehicle_id}/activity-timeline": {
+      "get": {
+        "operationId": "activity_timeline_v1_vehicles__vehicle_id__activity_timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Vehicle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": "20",
+              "title": "Limit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerResult_ActivityEvent_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Activity Timeline",
+        "tags": [
+          "owner"
+        ]
+      }
+    },
+    "/v1/vehicles/{vehicle_id}/vehicle-observations/latest": {
+      "get": {
+        "operationId": "latest_observation_v1_vehicles__vehicle_id__vehicle_observations_latest_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Vehicle Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerResult_LatestObservation_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Latest Observation",
+        "tags": [
+          "owner"
+        ]
+      }
+    },
+    "/v1/vehicles/{vehicle_id}/environment-history": {
+      "get": {
+        "operationId": "environment_history_v1_vehicles__vehicle_id__environment_history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Vehicle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_points",
+            "required": false,
+            "schema": {
+              "default": "480",
+              "title": "Max Points",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "title": "Tz",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerResult_EnvironmentHistoryPoint_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Environment History",
+        "tags": [
+          "owner"
+        ]
+      }
+    },
+    "/v1/vehicles/{vehicle_id}/software-updates": {
+      "get": {
+        "operationId": "software_updates_v1_vehicles__vehicle_id__software_updates_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Vehicle Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": "20",
+              "title": "Limit",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerResult_FirmwareUpdate_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": [
+
+            ]
+          }
+        ],
+        "summary": "Software Updates",
+        "tags": [
+          "owner"
+        ]
+      }
+    }
+  }
+}

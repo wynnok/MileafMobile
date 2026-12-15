@@ -120,7 +120,7 @@ void main() {
     );
     expect(chip.semanticLabel, contains('按结束日期统计'));
     expect(chip.semanticLabel, isNot(contains('归期')));
-    expect(chip.semanticLabel, contains('–'));
+    expect(chip.semanticLabel, contains('至'));
   });
 
   testWidgets('地图 Key 待重启状态句不再用点号拼接', (tester) async {

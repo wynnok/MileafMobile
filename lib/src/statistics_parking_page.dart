@@ -67,7 +67,7 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
 
   String get readingIdentity {
     final c = widget.context;
-    return '${c.workspace.session.current?.generation}/${c.workspace.selectedId}/${c.workspace.calendar?.identifier}/${c.selection.period}/${c.selection.start}/${c.selection.end}';
+    return '${c.workspace.session.current?.generation}/${c.workspace.selectedId}/${c.workspace.calendar?.identifier}/${c.selection.identity}';
   }
 
   late String loadedReadingIdentity;

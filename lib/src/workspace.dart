@@ -83,6 +83,7 @@ class CachedResult {
 
 /// One in-memory authorization-bound GET cache. Each resource owns its UI state.
 class BusinessCache {
+  static const superseded = ApiFailure('请求已被更新结果替代');
   BusinessCache(this.session);
   final SessionController session;
   final _entries = <String, CachedResult>{};
@@ -145,13 +146,18 @@ class BusinessCache {
     String path, {
     Map<String, String> query = const {},
     bool force = false,
+    int? vehicleScope,
   }) async {
     if (!session.isCurrent(s)) throw const ApiFailure('会话已变更');
     if (!identical(_owner, s)) {
       clear();
       _owner = s;
     }
-    final identity = key(s, path, query);
+    // Scope vehicle-specific consumers of site metadata without changing HTTP.
+    final base = key(s, path, query);
+    final identity = vehicleScope == null
+        ? base
+        : '$base|vehicle=$vehicleScope';
     final old = _entries[identity];
     if (!force && old != null && old.validUntil.isAfter(session.now())) {
       return old;
@@ -163,7 +169,7 @@ class BusinessCache {
     _attempts[identity] = attempt;
     void ensureCurrent() {
       if (!session.isCurrent(s) || !identical(_attempts[identity], attempt)) {
-        throw const ApiFailure('请求已被更新结果替代');
+        throw superseded;
       }
     }
 

@@ -174,9 +174,17 @@ void main() {
     await pumpCostApp(tester, site);
     await tester.tap(find.text('充电').last);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('加载更多充电').hitTestable(), 200);
-    await tester.tap(find.text('加载更多充电').hitTestable());
+    // 滚动接近列表末尾可能已自动翻页，仍有按钮时才手动加载。
+    await tester.ensureVisible(find.text('加载更多充电'));
     await tester.pumpAndSettle();
+    if (find.text('加载更多充电').evaluate().isNotEmpty) {
+      await tester.tap(find.text('加载更多充电').hitTestable());
+      await tester.pumpAndSettle();
+    }
+    expect(
+      site.reads.where((r) => r.url.queryParameters['cursor'] == 'page2'),
+      hasLength(1),
+    );
     await tester.scrollUntilVisible(find.text('补录费用').hitTestable(), -200);
     await openCostSheet(tester);
     await tester.enterText(find.byType(TextField), '1.25');

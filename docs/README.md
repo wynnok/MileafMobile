@@ -23,7 +23,7 @@
 | `specs/` | 可验收条款、实施 tickets、交付手册 | 本页 §3 |
 | `implementation/` | 实施与验证记录、双轴审查、渲染图册、分包记录 | [implementation/README.md](implementation/README.md) |
 | `product/` | 产品范围、体验基线、可视化需求、扩展提案、方向评审 | 本页 §4 |
-| `contracts/` | 冻结的 OpenAPI 与来源元数据（DTO 由它生成） | — |
+| `contracts/` | 冻结的 OpenAPI 与来源元数据（DTO 由它生成） | [车主只读切片](contracts/openapi-owner-0.4.0.json) · [生成方式](contracts/openapi-owner-0.4.0-source.json) |
 | `tutorial/` | 高德 Key 申请与设置教程 | — |
 | `agents/` | issue tracker、triage 标签、领域文档规则、仓库结构、历史日志 | [agents/repo-layout.md](agents/repo-layout.md) |
 | `prototypes/` | 设计原型与自带评审图（被 ADR/Spec 引用的设计原文） | [prototypes/](prototypes/) |
@@ -33,7 +33,7 @@
 | 主题 | 规格 | 实施 tickets | 交付手册 |
 | --- | --- | --- | --- |
 | v1 主体（Spec #1 增量） | [mobile-v1.md](specs/mobile-v1.md) | — | — |
-| **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [S01 基线与时间来源](implementation/owner-experience/S01.md) |
+| **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [S01 时间来源](implementation/owner-experience/S01.md) · [S02 期间](implementation/owner-experience/S02.md) · [S03 契约](implementation/owner-experience/S03.md) |
 | 视觉系统 A「夜航」（历史） | [visual-system-a.md](specs/visual-system-a.md) | [tickets](specs/visual-system-a-tickets.md) | — |
 | 外观 v2（强调色与默认外观） | [appearance-v2.md](specs/appearance-v2.md) | [tickets](specs/appearance-v2-tickets.md) | — |
 | UI/UX 精修（R/P/S/G） | [ui-ux-refinement.md](specs/ui-ux-refinement.md) | [tickets](specs/ui-ux-refinement-tickets.md) | [delivery](specs/ui-ux-refinement-delivery.md) |

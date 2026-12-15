@@ -62,7 +62,7 @@ void main() {
       expect(topic, findsOneWidget);
       await tester.tap(topic);
       await tester.pumpAndSettle();
-      final period = tester.getRect(find.text('期间 · 2026年10月'));
+      final period = tester.getRect(find.text('自定义区间 10月1日–28日'));
       final icon = tester.getRect(backIcon);
       final title = tester.getRect(
         find.descendant(

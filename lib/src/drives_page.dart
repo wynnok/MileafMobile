@@ -18,6 +18,7 @@ import 'design/typography.dart';
 import 'driving_statistics_contract.g.dart' as stats;
 import 'drives_contract.g.dart' as dto;
 import 'workspace.dart';
+import 'statistics_period.dart';
 
 /// A server cursor that never advances would page forever; the list keeps what
 /// it already read and says so instead of blaming the contract version.
@@ -43,9 +44,9 @@ class _DrivesPageState extends State<DrivesPage>
   String? error, pageError, cursor;
   bool loading = false, paging = false, loaded = false;
   int sequence = 0, revision = 0;
-  DateTimeRange? custom;
+  StatisticsSelection selection = const StatisticsSelection.records();
   DateTime? selectedDay;
-  int recentDays = 30, statsSequence = 0, chartDay = 0;
+  int statsSequence = 0, chartDay = 0;
   bool chartDayTouched = false;
   stats.DrivingStats? driving;
   String? statsError;
@@ -118,7 +119,7 @@ class _DrivesPageState extends State<DrivesPage>
     revision = workspace.revision;
     if (stale) {
       revalidatePending = false;
-      if (custom == null) selectedDay = null;
+      if (selection.period != StatisticsPeriod.custom) selectedDay = null;
       resetQuery();
       await _revalidate();
       return;
@@ -173,21 +174,9 @@ class _DrivesPageState extends State<DrivesPage>
     final previousRange = query.isEmpty ? null : _range;
     final clock = workspace.calendar!;
     final now = workspace.session.now();
-    final today = clock.local(now);
-    final first =
-        custom?.start ??
-        DateTime(today.year, today.month, today.day - recentDays + 1);
-    final last = custom?.end ?? DateTime(today.year, today.month, today.day);
-    final end = clock.midnight(last, nextDays: 1);
-    final from = clock.midnight(first);
-    final to = (end.isAfter(now) ? now : end).toUtc();
-    statsQuery = {
-      'kind': 'driving',
-      'bucket': 'day',
-      'tz': clock.identifier,
-      'from': from.toIso8601String(),
-      'to': to.toIso8601String(),
-    };
+    final window = selection.recordsWindow(clock, now);
+    final from = window.from, to = window.to;
+    statsQuery = window.query('driving', clock);
     if (selectedDay != null) {
       final selected = clock.midnight(selectedDay!);
       if (selected.isBefore(from) || !selected.isBefore(to)) selectedDay = null;
@@ -239,7 +228,7 @@ class _DrivesPageState extends State<DrivesPage>
         setState(() {
           driving = null;
           statsLoading = false;
-          statsError = '统计最长支持 730 天，行程列表不受影响';
+          statsError = !to.isAfter(from) ? null : '统计最长支持 730 天，行程列表不受影响';
         });
       }
       return;
@@ -255,7 +244,11 @@ class _DrivesPageState extends State<DrivesPage>
       if (current()) {
         setState(() {
           driving = decoded;
-          statsSnapshot = requested;
+          statsSnapshot = StatisticsWindow(
+            from,
+            to,
+            'day',
+          ).effective(value.body).query('driving', calendar);
           statsCheckedAt = value.checkedAt;
           chartDay = chartDay.clamp(
             0,
@@ -461,36 +454,8 @@ class _DrivesPageState extends State<DrivesPage>
     await load(force: true, preservePages: listRange == _range);
   }
 
-  Future<void> chooseDates() async {
-    final today = workspace.calendar!.local(workspace.session.now());
-    final last = DateTime(today.year, today.month, today.day);
-    // R27/PD10：三套日期输入合并为共享的 MileafDateRangeSheet。默认区间沿用
-    // 本页原来的近 30 天窗口；含首尾的语义、可选范围与校验仍由本页注入，
-    // 组件不内置业务规则。
-    final initial =
-        custom ??
-        DateTimeRange(
-          start: DateTime(last.year, last.month, last.day - recentDays + 1),
-          end: last,
-        );
-    // The sheet is this page's own editor: its completion reloads the range
-    // it returns, so closing it must not revalidate the abandoned range too.
-    final range = await readingEditor(
-      () => showMileafDateRangeSheet(
-        context: context,
-        initialRange: initial,
-        firstDate: DateTime(1900),
-        lastDate: last,
-        today: last,
-        validator: (start, end) {
-          if (end.isAfter(last)) return '结束日期不能晚于今天';
-          if (start.isAfter(end)) return '开始日期不能晚于结束日期';
-          return null;
-        },
-      ),
-    );
-    if (!mounted || range == null) return;
-    custom = range;
+  Future<void> chooseDates(StatisticsSelection value) async {
+    selection = value;
     selectedDay = null;
     resetQuery();
     await Future.wait([load(clear: true), loadStats(clear: true)]);
@@ -562,61 +527,32 @@ class _DrivesPageState extends State<DrivesPage>
     loadStats(force: true);
   }
 
-  Widget _periodRow() {
-    void selectDays(int days) {
-      custom = null;
-      selectedDay = null;
-      recentDays = days;
-      resetQuery();
-      load(clear: true);
-      loadStats(clear: true);
-    }
-
-    final recent = StatusChip(
-      label: '近30天',
-      selected: custom == null && recentDays == 30,
-      onTap: () => selectDays(30),
-    );
-    final week = StatusChip(
-      label: '近7天',
-      selected: custom == null && recentDays == 7,
-      onTap: () => selectDays(7),
-    );
-    final dateAction = StatusChip(
-      label: '自定义',
-      selected: custom != null,
-      onTap: chooseDates,
-    );
-    return MileafPeriodRow(
-      trailing: MileafIconButton(
-        icon: MileafIconName.refresh,
-        tooltip: '刷新行程',
-        fill: MileafIconButtonFill.track,
-        onPressed: loading ? null : _refresh,
-      ),
-      children: [recent, week, dateAction],
-    );
-  }
-
-  /// 期间名（分段已选定；区间只在卡片标签出现一次，R21.4）。
-  String get _periodName {
-    if (custom != null) return '自定义区间';
-    return recentDays == 7 ? '近 7 天' : '近 30 天';
-  }
+  Widget _periodRow() => StatisticsPeriodControls(
+    selection: selection,
+    calendar: workspace.calendar!,
+    now: workspace.session.now(),
+    editor: readingEditor,
+    records: true,
+    showRange: false,
+    onChanged: chooseDates,
+    trailing: MileafIconButton(
+      icon: MileafIconName.refresh,
+      tooltip: '刷新行程',
+      fill: MileafIconButtonFill.track,
+      onPressed: loading ? null : _refresh,
+    ),
+  );
+  String get _periodName => selection.label;
 
   /// DF3 区间（本地日历），只用共享格式化器；同一窗位另有读屏读法（「至」）。
   ({String text, String reading})? get _periodRange {
-    if (statsSnapshot.isEmpty) return null;
-    final calendar = workspace.calendar!;
-    final from = calendar.local(DateTime.parse(statsSnapshot['from']!));
-    final to = calendar.local(
-      DateTime.parse(statsSnapshot['to']!)
-          .subtract(const Duration(microseconds: 1)),
-    );
-    return (
-      text: copy.formatRange(from, to),
-      reading: copy.formatRangeReading(from, to),
-    );
+    final snapshot = statsSnapshot.isEmpty ? statsQuery : statsSnapshot;
+    if (snapshot.isEmpty) return null;
+    return StatisticsWindow(
+      DateTime.parse(snapshot['from']!),
+      DateTime.parse(snapshot['to']!),
+      'day',
+    ).range(workspace.calendar!, workspace.session.now());
   }
 
   Widget _summarySkeleton() => const Column(

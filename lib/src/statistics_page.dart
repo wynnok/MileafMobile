@@ -539,11 +539,16 @@ class _StatisticsViewState extends State<_StatisticsView>
   String _range(CalendarContext calendar) {
     final query = resultQuery;
     if (query == null) return '';
-    final from = calendar.local(DateTime.parse(query['from']!));
-    final to = calendar.local(
-      DateTime.parse(query['to']!).subtract(const Duration(microseconds: 1)),
+    final window = StatisticsWindow(
+      DateTime.parse(query['from']!),
+      DateTime.parse(query['to']!),
+      query['bucket']!,
     );
-    return copy_dates.formatRange(from, to);
+    return window
+            .effective(result!.body)
+            .range(calendar, workspace.session.now())
+            ?.text ??
+        '';
   }
 
   List<Widget> _driving(

@@ -727,7 +727,7 @@ void main() {
     await tester.pumpAndSettle();
     // CP04 DF3：自定义区间只出现在焦点卡标签上（期间名 + 区间）。
     expect(find.text('自定义区间'), findsOneWidget);
-    expect(find.text('3月9日\u201310日'), findsOneWidget);
+    expect(find.text('2024年3月9日\u201310日'), findsOneWidget);
     expect(queries.last['from'], '2024-03-08T16:00:00.000Z');
     expect(queries.last['to'], '2024-03-10T16:00:00.000Z');
     await tester.tap(find.text('近30天'));

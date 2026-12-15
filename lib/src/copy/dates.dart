@@ -38,17 +38,23 @@ String formatDayGroup(DateTime time, DateTime today) {
 }
 
 /// DF3 日期区间：连接号 –（U+2013）；同月省日首，跨月两端带月，跨年两端带年。
-String formatRange(DateTime from, DateTime to) =>
-    _rangeText(from, to, rangeSeparator);
+String formatRange(DateTime from, DateTime to, {DateTime? today}) =>
+    _rangeText(from, to, rangeSeparator, today);
 
-String _rangeText(DateTime from, DateTime to, String separator) {
+String _rangeText(
+  DateTime from,
+  DateTime to,
+  String separator,
+  DateTime? today,
+) {
   if (from.year != to.year) {
     return '${_yearMonthDay(from)}$separator${_yearMonthDay(to)}';
   }
+  final start = formatDay(from, today ?? from);
   if (from.month == to.month) {
-    return '${from.month}月${from.day}日$separator${to.day}日';
+    return '$start$separator${to.day}日';
   }
-  return '${_monthDay(from)}$separator${_monthDay(to)}';
+  return '$start$separator${_monthDay(to)}';
 }
 
 /// DF4 时间：HH:mm。
@@ -130,5 +136,5 @@ String formatFreshness(DateTime time, DateTime now) =>
     _relativeText(time, now, bareToday: true);
 
 /// CP04 读屏读法：区间分隔读作「至」。
-String formatRangeReading(DateTime from, DateTime to) =>
-    _rangeText(from, to, '至');
+String formatRangeReading(DateTime from, DateTime to, {DateTime? today}) =>
+    _rangeText(from, to, '至', today);

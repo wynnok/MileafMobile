@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'copy/dates.dart' as copy_dates;
 import 'copy/messages.dart' as copy_msg;
 import 'copy/state_feedback.dart';
 import 'design/components/components.dart';
@@ -302,10 +301,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
     final colors = context.colors;
     final type = context.type;
     final zone = source.workspace.calendar!;
-    final first = zone.local(source.window.from);
-    final last = zone.local(
-      source.window.to.subtract(const Duration(microseconds: 1)),
-    );
+    final range = source.window.range(zone, source.workspace.session.now())!;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -316,7 +312,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
               Text('不同温度下的电耗', style: type.title2.copyWith(color: colors.text)),
               const SizedBox(height: MileafSpace.s8),
               Text(
-                '${copy_dates.formatRange(first, last)}，按开始日期统计',
+                '${range.text}，按开始日期统计',
                 style: type.subheadline.copyWith(color: colors.textSecondary),
               ),
             ],

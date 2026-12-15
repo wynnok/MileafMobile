@@ -1,0 +1,9 @@
+{
+  "serverCommit": "ccc4d3ccb622fcaf3e2706e0abb870b43c805aac",
+  "serverVersion": "0.4.0",
+  "source": "MileafServer/docs/api/openapi-0.4.0.json",
+  "sourceSha256": "4bbcf334929b1ec409f36405badf352f5c5c497edf962dff019445d032ebd50d",
+  "sha256": "8544bbe94bd0cf99427c97ff4f374d2e987702c4bc0d6393846fad1a05954707",
+  "exportMethod": "ruby tool/freeze_owner_contract.rb",
+  "generate": "tool/flutterw dart tool/generate_auth_contract.dart --strict --spec=docs/contracts/openapi-owner-0.4.0.json lib/src/owner_contract.g.dart OwnerCapabilities OwnerResult_ActivityEvent_ OwnerResult_BatteryHistoryPoint_ OwnerResult_EnvironmentHistoryPoint_ OwnerResult_FirmwareUpdate_ OwnerResult_LatestObservation_"
+}

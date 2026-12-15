@@ -4,6 +4,8 @@
 
 **代码事实**　Server `ccc4d3c` 的 [0.4.0 契约](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/api/openapi-0.4.0.json)与[实现说明](https://github.com/wynnok/MileafServer/blob/ccc4d3ccb622fcaf3e2706e0abb870b43c805aac/docs/product/owner-experience-spec.md)已有以下只读能力。上游文件摘要与[费用切片来源](../contracts/openapi-charging-cost-0.4.0-source.json)一致，Mobile 的该切片仅冻结费用写入。下表是[增量规格](../specs/owner-experience.md)的接入依据，未验证实际部署。早期 OE 提案中的路径、字段和顺序以本表接续。
 
+Mobile 已单独冻结 [OE01、OE02、OE06 与 meta 的只读切片](../contracts/openapi-owner-0.4.0.json)，见[来源与生成命令](../contracts/openapi-owner-0.4.0-source.json)和 [S03 调用说明](../implementation/owner-experience/S03.md)。本次仅交付数据层，页面由 A06–A09 接入。OE03–OE05 留给 B 批。
+
 读取 `/v1/meta` 的 `owner_experience`，识别 `contract_version=owner-experience-v1` 后按 `features` 中的单项布尔值启用。缺声明、未知契约或未声明项不启用对应扩展。响应仍须检查 `status` 和字段支持，`validation=synthetic_only` 表示仅合成验证。下表默认车辆路径前缀为 `/v1/vehicles/{vehicle_id}/`。
 
 | 来源 → 条款 | 能力键 → GET 路径 | 限制 |

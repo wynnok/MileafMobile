@@ -1,8 +1,6 @@
-import 'package:flutter/material.dart';
-
 import 'copy/dates.dart' as copy_dates;
-import 'design/components/components.dart';
-import 'design/tokens.dart';
+import 'copy/periods.dart' as periods;
+import 'design/components/period_header.dart' show PeriodRange;
 import 'workspace.dart';
 
 enum StatisticsPeriod { week, recent, month, year, custom }
@@ -11,40 +9,103 @@ enum StatisticsPeriod { week, recent, month, year, custom }
 class StatisticsSelection {
   const StatisticsSelection({
     this.period = StatisticsPeriod.month,
+    this.offset = 0,
+    this.recentDays = 7,
     this.start,
     this.end,
   });
   final StatisticsPeriod period;
   final DateTime? start, end;
 
-  StatisticsWindow resolve(CalendarContext calendar, DateTime now) {
-    final local = calendar.local(now);
-    final today = DateTime.utc(local.year, local.month, local.day);
-    final first = switch (period) {
-      StatisticsPeriod.week => today.subtract(
-        Duration(days: today.weekday - 1),
+  final int offset, recentDays;
+  const StatisticsSelection.records()
+    : this(period: StatisticsPeriod.recent, recentDays: 30);
+  StatisticsSelection.custom(DateTime first, DateTime last)
+    : this(
+        period: StatisticsPeriod.custom,
+        start: civil(first),
+        end: civil(last),
+      );
+  static DateTime civil(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+  String get identity => '$period/$offset/$recentDays/$start/$end';
+
+  StatisticsSelection? step(int delta) {
+    if (period == StatisticsPeriod.custom || offset + delta > 0) return null;
+    return StatisticsSelection(
+      period: period,
+      offset: offset + delta,
+      recentDays: recentDays,
+    );
+  }
+
+  ({DateTime first, DateTime last}) dates(
+    CalendarContext calendar,
+    DateTime now,
+  ) {
+    final today = civil(calendar.local(now));
+    DateTime boundary(int n) => switch (period) {
+      StatisticsPeriod.week => DateTime.utc(
+        today.year,
+        today.month,
+        today.day - today.weekday + 1 + 7 * n,
       ),
-      StatisticsPeriod.recent => today.subtract(const Duration(days: 6)),
-      StatisticsPeriod.month => DateTime.utc(local.year, local.month),
-      StatisticsPeriod.year => DateTime.utc(local.year),
-      StatisticsPeriod.custom => start!,
+      StatisticsPeriod.recent => today.add(
+        Duration(days: 1 + (n - 1) * recentDays),
+      ),
+      StatisticsPeriod.month => DateTime.utc(today.year, today.month + n),
+      StatisticsPeriod.year => DateTime.utc(today.year + n),
+      StatisticsPeriod.custom => civil(start!),
     };
-    final last = period == StatisticsPeriod.custom ? end! : today;
+    final first = boundary(offset);
+    final last = period == StatisticsPeriod.custom
+        ? civil(end!)
+        : offset == 0
+        ? today
+        : boundary(offset + 1).subtract(const Duration(days: 1));
+    return (first: first, last: last);
+  }
+
+  String get label {
+    String name((String, String, String) labels) => switch (offset) {
+      0 => labels.$1,
+      -1 => labels.$2,
+      _ => labels.$3,
+    };
+    return switch (period) {
+      StatisticsPeriod.week => name(periods.weeks),
+      StatisticsPeriod.month => name(periods.months),
+      StatisticsPeriod.year => name(periods.years),
+      StatisticsPeriod.recent => periods.recent(recentDays, offset == 0),
+      StatisticsPeriod.custom => periods.customRange,
+    };
+  }
+
+  /// Record endpoints permit a longer history than aggregate endpoints.
+  StatisticsWindow recordsWindow(CalendarContext calendar, DateTime now) {
+    final (:first, :last) = dates(calendar, now);
+    final end = calendar.midnight(last, nextDays: 1);
+    return StatisticsWindow(
+      calendar.midnight(first),
+      end.isAfter(now) ? now.toUtc() : end,
+      'day',
+    );
+  }
+
+  StatisticsWindow resolve(CalendarContext calendar, DateTime now) {
+    final today = civil(calendar.local(now));
+    final (:first, :last) = dates(calendar, now);
     if (last.isBefore(first) || last.isAfter(today)) {
-      throw const FormatException('请选择开始日期不晚于结束日期、且不含未来日期的区间');
+      throw const FormatException(periods.invalid);
     }
-    final from = calendar.midnight(first);
-    final to = last == today
-        ? now.toUtc()
-        : calendar.midnight(last, nextDays: 1);
+    final StatisticsWindow(:from, :to) = recordsWindow(calendar, now);
     final duration = to.difference(from);
     if (duration <= Duration.zero) {
-      throw const FormatException('请选择开始日期早于结束日期的区间');
+      throw const FormatException(periods.empty);
     }
     if (duration > const Duration(days: 730)) {
       // CP07：上界文案按文案规范改写（原「统计区间须大于 0 且不超过 730×24
       // 小时，请缩小区间」）。
-      throw const FormatException('最长可选 730 天，请缩短时间段');
+      throw const FormatException(periods.tooLong);
     }
     final days = last.difference(first).inDays + 1;
     final bucket = switch (period) {
@@ -67,6 +128,45 @@ class StatisticsWindow {
   const StatisticsWindow(this.from, this.to, this.bucket);
   final DateTime from, to;
   final String bucket;
+
+  /// Legacy responses omit query. A server may cap the open end to its own clock.
+  StatisticsWindow effective(Map<String, dynamic> body) {
+    final query = body['query'];
+    if (query is! Map || query['from'] is! String || query['to'] is! String) {
+      return this;
+    }
+    return capped(
+      DateTime.tryParse(query['from'] as String),
+      DateTime.tryParse(query['to'] as String),
+    );
+  }
+
+  StatisticsWindow capped(DateTime? start, DateTime? limit) {
+    if (start != from ||
+        limit == null ||
+        !limit.isAfter(from) ||
+        !limit.isBefore(to)) {
+      return this;
+    }
+    return StatisticsWindow(from, limit.toUtc(), bucket);
+  }
+
+  PeriodRange? range(CalendarContext calendar, DateTime now) {
+    if (!from.isBefore(to)) return null;
+    final start = calendar.local(from);
+    final end = calendar.local(to.subtract(const Duration(microseconds: 1)));
+    final today = calendar.local(now);
+    return (
+      text: copy_dates.formatRange(start, end, today: today),
+      reading: copy_dates.formatRangeReading(start, end, today: today),
+    );
+  }
+
+  ({String unit, String mileageTitle}) get labels => switch (bucket) {
+    'week' => periods.weekly,
+    'month' => periods.monthly,
+    _ => periods.daily,
+  };
   Map<String, String> query(String kind, CalendarContext calendar) => {
     'kind': kind,
     'bucket': bucket,
@@ -92,136 +192,105 @@ int? bucketIndexAt(List<DateTime> times, DateTime? at) {
 String statisticsDate(DateTime date) =>
     '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
-class StatisticsPeriodControls extends StatelessWidget {
-  const StatisticsPeriodControls({
-    super.key,
-    required this.selection,
-    required this.calendar,
-    required this.now,
-    required this.onChanged,
-    this.editor,
-  });
-  final StatisticsSelection selection;
-  final CalendarContext calendar;
-  final DateTime now;
-  final ValueChanged<StatisticsSelection> onChanged;
-
-  /// Wraps the page-owned modal date editor, so closing it is not mistaken for
-  /// a reading-route return: the editor's own completion already loads the
-  /// period the owner picked.
-  final Future<R> Function<R>(Future<R> Function())? editor;
-
-  /// R27/PD10：自定义期间走共享日期区间弹层；本周/本年等预设在弹层内，
-  /// 校验（不晚于今天、最长 730×24 小时）与回调由本页注入。
-  Future<void> custom(BuildContext context) async {
-    final today = calendar.local(now);
-    Future<Object?> open() => showMileafSheet<Object>(
-      context: context,
-      title: '选择日期',
-      style: MileafSheetStyle.edge,
-      builder: (sheetContext) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ChipRow(
-            alignment: WrapCrossAlignment.start,
-            children: [
-              for (final preset in const {
-                StatisticsPeriod.week: '本周',
-                StatisticsPeriod.recent: '近7天',
-                StatisticsPeriod.month: '本月',
-                StatisticsPeriod.year: '本年',
-              }.entries)
-                StatusChip(
-                  label: preset.value,
-                  onTap: () => Navigator.pop(
-                    sheetContext,
-                    StatisticsSelection(period: preset.key),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: MileafSpace.s12),
-          MileafDateRangeSheet(
-            initialRange: DateTimeRange(
-              start: selection.start ?? DateTime(today.year, today.month),
-              end: selection.end ?? today,
-            ),
-            firstDate: DateTime(today.year, today.month, today.day - 730),
-            lastDate: today,
-            today: today,
-            validator: (start, end) {
-              try {
-                StatisticsSelection(
-                  period: StatisticsPeriod.custom,
-                  start: DateTime.utc(start.year, start.month, start.day),
-                  end: DateTime.utc(end.year, end.month, end.day),
-                ).resolve(calendar, now);
-                return null;
-              } on FormatException catch (e) {
-                return e.message;
-              }
-            },
-          ),
-        ],
+StatisticsWindow? referenceWindow(
+  StatisticsWindow w,
+  CalendarContext cal,
+  StatisticsPeriod period,
+) {
+  final start = cal.local(w.from), end = cal.local(w.to);
+  final days =
+      DateTime.utc(
+        end.year,
+        end.month,
+        end.day,
+      ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
+      (end.hour + end.minute + end.second + end.millisecond + end.microsecond >
+              0
+          ? 1
+          : 0);
+  // Equal day counts need not put calendar bucket boundaries at the same
+  // positions. Only whole-week shifts preserve Monday alignment.
+  if (period == StatisticsPeriod.custom &&
+      (w.bucket == 'month' || (w.bucket == 'week' && days % 7 != 0))) {
+    return null;
+  }
+  DateTime? shift(DateTime d) {
+    final civil = switch (period) {
+      StatisticsPeriod.week || StatisticsPeriod.recent => DateTime.utc(
+        d.year,
+        d.month,
+        d.day - 7,
+        d.hour,
+        d.minute,
+        d.second,
+        d.millisecond,
+        d.microsecond,
       ),
-    );
-    final value = await (editor?.call(open) ?? open());
-    if (value is StatisticsSelection && context.mounted) {
-      onChanged(value);
-    } else if (value is DateTimeRange && context.mounted) {
-      onChanged(
-        StatisticsSelection(
-          period: StatisticsPeriod.custom,
-          start: DateTime.utc(
-            value.start.year,
-            value.start.month,
-            value.start.day,
-          ),
-          end: DateTime.utc(value.end.year, value.end.month, value.end.day),
-        ),
-      );
+      StatisticsPeriod.month => DateTime.utc(
+        d.year,
+        d.month - 1,
+        d.day,
+        d.hour,
+        d.minute,
+        d.second,
+        d.millisecond,
+        d.microsecond,
+      ),
+      StatisticsPeriod.year => DateTime.utc(
+        d.year - 1,
+        d.month,
+        d.day,
+        d.hour,
+        d.minute,
+        d.second,
+        d.millisecond,
+        d.microsecond,
+      ),
+      StatisticsPeriod.custom => DateTime.utc(
+        d.year,
+        d.month,
+        d.day - days,
+        d.hour,
+        d.minute,
+        d.second,
+        d.millisecond,
+        d.microsecond,
+      ),
+    };
+    if (period == StatisticsPeriod.month && civil.day != d.day ||
+        period == StatisticsPeriod.year && civil.day != d.day) {
+      return null;
     }
+    // An IANA civil time must map to exactly one instant. Enumerating the
+    // location's offsets also handles half-hour transitions without normalizing
+    // a missing time or silently choosing one side of an ambiguous time.
+    final candidates = <int>{};
+    for (final zone in cal.location.zones) {
+      final instant = civil.microsecondsSinceEpoch - zone.offset.inMicroseconds;
+      final local = cal.local(
+        DateTime.fromMicrosecondsSinceEpoch(instant, isUtc: true),
+      );
+      if (local.year == civil.year &&
+          local.month == civil.month &&
+          local.day == civil.day &&
+          local.hour == civil.hour &&
+          local.minute == civil.minute &&
+          local.second == civil.second &&
+          local.millisecond == civil.millisecond &&
+          local.microsecond == civil.microsecond) {
+        candidates.add(instant);
+      }
+    }
+    return candidates.length == 1
+        ? DateTime.fromMicrosecondsSinceEpoch(candidates.single, isUtc: true)
+        : null;
   }
 
-  /// Quick periods and the shared custom-date entry, with a visible custom range.
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      MileafPeriodRow(
-        children: [
-          StatusChip(
-            label: '本月',
-            selected: selection.period == StatisticsPeriod.month,
-            onTap: () => onChanged(
-              const StatisticsSelection(period: StatisticsPeriod.month),
-            ),
-          ),
-          StatusChip(
-            label: '近7天',
-            selected: selection.period == StatisticsPeriod.recent,
-            onTap: () => onChanged(
-              const StatisticsSelection(period: StatisticsPeriod.recent),
-            ),
-          ),
-          StatusChip(
-            // R27/CP06：与充电页统一为「自定义」（D-AP07-20）。
-            label: '自定义',
-            selected: switch (selection.period) {
-              StatisticsPeriod.week ||
-              StatisticsPeriod.year ||
-              StatisticsPeriod.custom => true,
-              _ => false,
-            },
-            onTap: () => custom(context),
-          ),
-        ],
-      ),
-      if (selection.period == StatisticsPeriod.custom) ...[
-        const SizedBox(height: MileafSpace.s8),
-        Text(copy_dates.formatRange(selection.start!, selection.end!)),
-      ],
-    ],
-  );
+  final from = shift(start), to = shift(end);
+  return from == null ||
+          to == null ||
+          !to.isAfter(from) ||
+          to.difference(from) > const Duration(days: 730)
+      ? null
+      : StatisticsWindow(from, to, w.bucket);
 }

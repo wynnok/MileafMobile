@@ -56,8 +56,10 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   DateTime? checkedAt;
   String? readingIdentity;
   String readingKey(StatisticsInsightsContext c) =>
-      '${c.workspace.session.current?.generation}/${c.workspace.selectedId}/${c.workspace.calendar?.identifier}/${c.selection.period}/${c.selection.start}/${c.selection.end}';
+      '${c.workspace.session.current?.generation}/${c.workspace.selectedId}/${c.workspace.calendar?.identifier}/${c.selection.identity}';
   StatisticsInsightsContext get scope => widget.context;
+  StatisticsWindow? actualWindow;
+  StatisticsWindow get displayWindow => actualWindow ?? scope.window;
   @override
   VehicleWorkspace get workspace => scope.workspace;
   String identity(StatisticsInsightsContext c) =>
@@ -85,6 +87,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         queryIdentity != identity(scope) ||
         !identical(queryOwner, scope.workspace.session.current)) {
       data = null;
+      actualWindow = null;
       richer = null;
       checkedAt = null;
       if (readingIdentity != readingKey(scope)) {
@@ -209,6 +212,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
       if (valid()) {
         setState(() {
           data = basic;
+          actualWindow = scope.window.effective(result.body);
           richer = detail;
           checkedAt = result.checkedAt;
           // Keep the chosen bucket by its calendar instant; a bucket that is
@@ -287,13 +291,12 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
     DateTime? from,
     DateTime? to,
   }) async {
-    final window = scope.window, calendar = scope.workspace.calendar!;
+    final window = displayWindow, calendar = scope.workspace.calendar!;
     final start = from ?? window.from, end = to ?? window.to;
     final first = calendar.local(start);
     final last = calendar.local(end.subtract(const Duration(microseconds: 1)));
     final filter = ChargingFilter()
-      ..first = DateTime.utc(first.year, first.month, first.day)
-      ..last = DateTime.utc(last.year, last.month, last.day);
+      ..selection = StatisticsSelection.custom(first, last);
     childRouteOpen = true;
     try {
       await Navigator.push<void>(
@@ -332,7 +335,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   void openBucket() {
     final buckets = data?.buckets;
     if (buckets == null || buckets.isEmpty) return;
-    final calendar = scope.workspace.calendar!, window = scope.window;
+    final calendar = scope.workspace.calendar!, window = displayWindow;
     final index = selectedBucket.clamp(0, buckets.length - 1);
     final start = buckets[index].bucketStart;
     final local = calendar.local(start);
@@ -462,10 +465,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
     final colors = context.colors;
     final type = context.type;
     final calendar = scope.workspace.calendar!;
-    final first = calendar.local(scope.window.from);
-    final last = calendar.local(
-      scope.window.to.subtract(const Duration(microseconds: 1)),
-    );
+    final range = displayWindow.range(calendar, workspace.session.now())!;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -476,7 +476,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
               Text('充电费用', style: type.title2.copyWith(color: colors.text)),
               const SizedBox(height: MileafSpace.s4),
               Text(
-                '${copy_dates.formatRange(first, last)}，按结束日期统计，仅含已完成的充电',
+                '${range.text}，按结束日期统计，仅含已完成的充电',
                 style: type.subheadline.copyWith(color: colors.textSecondary),
               ),
             ],
@@ -1013,8 +1013,8 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
           category: DataNoteCategory.technical,
           copyable: true,
           note:
-              'time_basis ended_at，from ${scope.window.from.toIso8601String()}，'
-              'to ${scope.window.to.toIso8601String()}，tz ${calendar.identifier}。',
+              'time_basis ended_at，from ${displayWindow.from.toIso8601String()}，'
+              'to ${displayWindow.to.toIso8601String()}，tz ${calendar.identifier}。',
         ),
       ],
     );

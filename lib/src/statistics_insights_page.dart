@@ -85,7 +85,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   late StatisticsSelection selection = widget.initialSelection;
   Map<String, bool>? features;
   Map<String, dynamic>? current, reference;
-  Map<String, dynamic>? charging;
+  ({Map<String, dynamic> body, StatisticsWindow window})? charging;
   String? chargingError;
   String? error, referenceError;
   String topic = 'overview';
@@ -252,7 +252,6 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         return;
       }
     }
-    loadedWindow = null;
     await load();
   }
 
@@ -267,7 +266,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       widget.currency,
       selection,
       features ?? const {},
-      window: loadedWindow,
+      window: key == 'charging'
+          ? charging?.window ?? loadedWindow
+          : loadedWindow,
     );
     final capturedRevision = workspace.revision;
     final capturedOwner = workspace.session.current;
@@ -367,11 +368,22 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         id = workspace.selectedId,
         cal = workspace.calendar;
     if (owner == null || id == null || cal == null) return;
-    if (force) loadedWindow = null;
-    final window =
-        loadedWindow ?? selection.resolve(cal, workspace.session.now());
-    loadedWindow = window;
     final request = ++sequence;
+    final StatisticsWindow window;
+    try {
+      window = selection.resolve(cal, workspace.session.now());
+    } on FormatException catch (e) {
+      setState(() {
+        current = null;
+        reference = null;
+        charging = null;
+        loadedWindow = null;
+        error = e.message;
+        busy = false;
+      });
+      return;
+    }
+    if (current == null) loadedWindow = window;
     setState(() {
       busy = true;
       error = null;
@@ -397,12 +409,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
             if (e.value is bool) e.key.toString(): e.value as bool,
       };
       if (!valid()) return;
-      setState(() {
-        features = flags;
-        loadedWindow ??= selection.resolve(cal, workspace.session.now());
-      });
+      setState(() => features = flags);
       if (flags['driving_coverage'] != true || topic != 'overview') return;
-      loadCharging(owner, id, cal, force);
+      loadCharging(owner, id, cal, force, requested: window);
       final data = await workspace.cache.get(
         owner,
         'vehicles/$id/stats',
@@ -412,14 +421,16 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       // Decode the published base contract before rendering extension fields.
       insights.DrivingStats.fromJson(data.body);
       if (!valid()) return;
+      final actual = window.effective(data.body);
       setState(() {
         current = data.body;
         reference = null;
-        loadedWindow = window;
+        loadedWindow = actual;
       });
       if (topic != 'overview') return;
-      final previous = referenceWindow(window, cal, selection.period);
+      final previous = referenceWindow(actual, cal, selection.period);
       if (previous == null) {
+        if (window.bucket != 'day') return;
         setState(() => referenceError = '日历进度无法对齐，仅展示本期原值');
         return;
       }
@@ -451,11 +462,12 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     SiteSession owner,
     int id,
     CalendarContext cal,
-    bool force,
-  ) async {
+    bool force, {
+    StatisticsWindow? requested,
+  }) async {
     final ticket = sequence;
-    final window =
-        loadedWindow ?? selection.resolve(cal, workspace.session.now());
+    final window = requested ?? loadedWindow;
+    if (window == null) return;
     try {
       final result = await workspace.cache.get(
         owner,
@@ -468,7 +480,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
           workspace.session.isCurrent(owner) &&
           workspace.selectedId == id) {
         setState(() {
-          charging = result.body;
+          charging = (body: result.body, window: window.effective(result.body));
           chargingError = null;
         });
       }
@@ -580,7 +592,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   );
 
   Widget insightHeader() {
-    final actions = <Widget>[_allMetricsAction()];
+    final actions = <Widget>[if (loadedWindow != null) _allMetricsAction()];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -606,7 +618,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (topic != 'overview')
+              if (workspace.calendar!.fallback)
+                Text(messages.timezoneUnreadableMessage()),
+              if (topic != 'overview' && topic != 'range' && topic != 'long')
                 Text(
                   _periodLabel(),
                   style: context.type.subheadline.copyWith(
@@ -661,15 +675,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     final w = loadedWindow;
     final cal = workspace.calendar;
     if (w == null || cal == null) return '';
-    final d = cal.local(w.to.subtract(const Duration(microseconds: 1)));
-    final base = switch (selection.period) {
-      StatisticsPeriod.week => '本周',
-      StatisticsPeriod.recent => '近7天',
-      StatisticsPeriod.month => '本月',
-      StatisticsPeriod.year => '本年',
-      StatisticsPeriod.custom => '期间',
-    };
-    return '$base \u00b7 ${d.year}\u5e74${d.month}\u6708';
+    return '${selection.label} ${_currentRange()}';
   }
 
   @override
@@ -687,6 +693,16 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   );
 
   Widget buildContent(BuildContext context) {
+    // No topic can resolve an empty period. Keep the date editor and back
+    // action available without constructing a context for the invalid range.
+    if (loadedWindow == null && error != null) {
+      return ListView(
+        children: [
+          insightHeader(),
+          InlineBanner(message: error!, tone: BannerTone.error),
+        ],
+      );
+    }
     if (features != null && features!['driving_coverage'] != true) {
       return Column(
         children: [
@@ -777,7 +793,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                     ),
                     label: const Text('重试统计'),
                   ),
-                  if (error != null)
+                  if (error != null && loadedWindow != null)
                     Wrap(
                       spacing: MileafSpace.s8,
                       runSpacing: MileafSpace.s4,
@@ -910,7 +926,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                         ],
                       ),
                     ),
-                    _questionTiles(enhanced, charging),
+                    _questionTiles(enhanced),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         MileafLayout.pageInset(context),
@@ -956,28 +972,19 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     return delta > 0 ? '比 $range 多 $amount' : '比 $range 少 $amount';
   }
 
-  String get _compareName =>
-      terms.compareNameFor(selection.period.name) ?? _referenceRange();
+  String get _compareName => selection.offset == 0
+      ? terms.compareNameFor(selection.period.name) ?? _referenceRange()
+      : _referenceRange();
 
   /// DF3 本期区间（本地日历）。
   String _currentRange() {
     final window = loadedWindow;
     final cal = workspace.calendar;
     if (window == null || cal == null) return '';
-    return copy.formatRange(
-      cal.local(window.from),
-      cal.local(window.to.subtract(const Duration(microseconds: 1))),
-    );
+    return window.range(cal, workspace.session.now())?.text ?? '';
   }
 
-  String get _periodName => switch (selection.period) {
-    StatisticsPeriod.week => '本周',
-    StatisticsPeriod.recent => '近 7 天',
-    StatisticsPeriod.month => '本月',
-    StatisticsPeriod.year => '本年',
-    StatisticsPeriod.custom => '自定义区间',
-  };
-
+  String get _periodName => selection.label;
   String _referenceRange() {
     final query = reference?['query'] as Map?;
     if (query == null) return '参照同期';
@@ -987,7 +994,11 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       DateTime.parse(query['to'] as String)
           .subtract(const Duration(microseconds: 1)),
     );
-    return copy.formatRange(from, to);
+    return copy.formatRange(
+      from,
+      to,
+      today: cal.local(workspace.session.now()),
+    );
   }
 
   /// P06 结论卡：期间名与区间一句、metricLg 主值、右侧 metricSm 趟数、
@@ -1066,7 +1077,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         const SizedBox(height: MileafSpace.s4),
         // 大字（200%）时句子与下钻分两行：句子占满宽，按钮在下一行左对齐，
         // 否则右下的按钮会把比较句挤成一字一行。
-        if (MileafLayout.largeText(context)) ...[
+        if (other == null && loadedWindow!.bucket != 'day')
+          const SizedBox.shrink()
+        else if (MileafLayout.largeText(context)) ...[
           Text(
             _mileageDeltaText(stats.totals.distanceKm, referenceKm, comparable),
             style: type.subheadline.copyWith(color: colors.textSecondary),
@@ -1100,6 +1113,8 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     bool comparable,
     CalendarContext cal,
   ) {
+    final window = loadedWindow!;
+    final title = window.labels.mileageTitle;
     final times = enhanced.buckets.map((b) => b.bucketStart).toList();
     final values = enhanced.buckets
         .map<num?>((b) => b.distanceKm.toDouble())
@@ -1114,7 +1129,29 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     final axisLabels = copy.formatAxisDayTicks([
       for (final time in times) cal.local(time),
     ], today);
+    String bucketLabel(DateTime time) {
+      final local = cal.local(time);
+      if (window.bucket == 'month') return copy.formatMonth(local, today);
+      if (window.bucket == 'week') {
+        final first = time.isBefore(window.from) ? window.from : time;
+        final next = cal.midnight(local, nextDays: 7);
+        final end = next.isAfter(window.to) ? window.to : next;
+        return copy.formatRange(
+          cal.local(first),
+          cal.local(end.subtract(const Duration(microseconds: 1))),
+          today: today,
+        );
+      }
+      return copy.formatDay(local, today);
+    }
+
     String tick(DateTime time) {
+      if (window.bucket == 'month') {
+        return copy.formatAxisMonth(cal.local(time), today);
+      }
+      if (window.bucket == 'week') {
+        return copy.formatAxisWeekBucket(cal.local(time), today);
+      }
       for (var i = 0; i < times.length; i++) {
         if (times[i] == time) return axisLabels[i];
       }
@@ -1130,10 +1167,10 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     }
     if (pointTouched && times.isNotEmpty) selected = _selectedPoint(times);
     return Semantics(
-      label: '每日里程，本期与参照',
+      label: comparable ? '$title，本期与参照' : title,
       child: TimeSeriesChart(
         key: const ValueKey('statistics-insights-chart-frame'),
-        title: '每日里程',
+        title: title,
         // CL12：根页主图跟着结论句的指标域（里程 = journey）；参照系列
         // 仍走中性 reference，不计入色相数（CL07）。
         hue: MileafDataDomain.journey.hue,
@@ -1147,12 +1184,14 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
           ),
           if (comparable)
             ChartSeries(
-              label: '$_compareName ${_referenceRange()}',
+              label: _compareName == _referenceRange()
+                  ? _compareName
+                  : '$_compareName ${_referenceRange()}',
               values: referenceBuckets,
               style: ChartSeriesStyle.reference,
             ),
         ],
-        semanticsLabel: '每日里程图表',
+        semanticsLabel: '$title图表',
         showYAxis: true,
         height: MileafSpace.chartHeight,
         // §6 退让阶梯第 3 步：根页焦点卡改用紧凑读数行，为专题首行腾出高度。
@@ -1160,8 +1199,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         tickLabel: tick,
         // R29/CP04：读数句由图表语法生成（日期 → 数值 → 参照与差值一句，
         // 仍是唯一朗读来源）；本页只注入 DF1 的日期读法。
-        readoutDate: (time) =>
-            copy.formatDay(cal.local(time), cal.local(workspace.session.now())),
+        readoutDate: bucketLabel,
         plotKey: const ValueKey('statistics-insights-chart'),
         selectedIndex: selected,
         onSelected: (index) => setState(() {
@@ -1210,6 +1248,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     String note,
     VoidCallback onTap, {
     MileafHue? hue,
+    PeriodRange? dates,
   }) {
     final colors = context.colors;
     final type = context.type;
@@ -1247,6 +1286,12 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
             // metricSm 数值一致，同时让同一行两张卡可以拉伸到等高。
             _topicValue(value, unit, secondary),
             const SizedBox(height: MileafSpace.s4),
+            if (dates != null)
+              Text(
+                dates.text,
+                semanticsLabel: dates.reading,
+                style: type.footnote.copyWith(color: secondary),
+              ),
             Text(note, style: type.footnote.copyWith(color: secondary)),
           ],
         ),
@@ -1255,10 +1300,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   }
 
   /// 2×2 专题入口使用共用内容色阶。
-  Widget _questionTiles(
-    insights.DrivingStats enhanced,
-    Map<String, dynamic>? charging,
-  ) {
+  Widget _questionTiles(insights.DrivingStats enhanced) {
     final active = enhanced.buckets.where((b) => b.distanceKm > 0).length;
     final minutes = enhanced.totals.drivingCoverage.durationKnownMin;
     final net = enhanced.totals.netConsumptionPaired.valueWhKm;
@@ -1272,7 +1314,11 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         current != null &&
         reference != null &&
         canCompare(current!, reference!, workspace.calendar!, selection.period);
-    final totals = charging?['totals'] as Map?;
+    final totals = charging?.body['totals'] as Map?;
+    final chargeDates = charging?.window.range(
+      workspace.calendar!,
+      workspace.session.now(),
+    );
     final cost = chargingError == null ? (totals?['cost'] as num?) : null;
     final energy = totals?['energy_added_kwh'] as num?;
     final known = totals?['cost_known_sessions'];
@@ -1283,7 +1329,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         '节奏',
         MileafIconName.clock,
         '$active',
-        '天',
+        loadedWindow!.labels.unit,
         // CP03：时长用共享分级（「驾驶 13 小时 18 分钟」，不再 13h18）。
         minutes == null
             ? '驾驶时长缺失'
@@ -1316,6 +1362,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                       '${grouped(energy, decimals: 1)}\u00A0kWh'
                       '${currencyNote == null ? '' : '，$currencyNote'}'),
         () => selectTopic('charging'),
+        dates: chargeDates?.text == _currentRange() ? null : chargeDates,
         // CL01：这一格的身份是补能（energy）；读数可能是未知币种的款额，
         // 按 CL08 保持中性，不在同一格里再挂 cost 色相。
         hue: MileafDataDomain.energy.hue,
@@ -1400,7 +1447,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     final active = enhanced.buckets.where((b) => b.distanceKm > 0).length;
     final coverage = enhanced.totals.comparisonQuality.distanceCoverage;
     final durationMin = enhanced.totals.drivingCoverage.durationKnownMin;
-    final totals = charging?['totals'] as Map?;
+    final totals = charging?.body['totals'] as Map?;
     final known = totals?['cost_known_sessions'];
     final sessions = totals?['sessions'];
     return MileafDataNotes(
@@ -1417,7 +1464,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         MileafDataNoteGroup(
           category: DataNoteCategory.records,
           note: [
-            '用车 $active 天。',
+            '用车 $active ${loadedWindow!.labels.unit}。',
             '已完成行程 ${enhanced.totals.drivingCoverage.completedDrives} 趟，'
                 '${enhanced.totals.drivingCoverage.ongoingDrives} 趟进行中，未计入结果。',
             if (durationMin != null)
@@ -1506,97 +1553,6 @@ bool canCompare(
       q.status == 'available' &&
       p.valueWhKm != null &&
       q.valueWhKm != null;
-}
-
-StatisticsWindow? referenceWindow(
-  StatisticsWindow w,
-  CalendarContext cal,
-  StatisticsPeriod period,
-) {
-  final start = cal.local(w.from), end = cal.local(w.to);
-  final days =
-      DateTime.utc(
-        end.year,
-        end.month,
-        end.day,
-      ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
-      (end.hour + end.minute + end.second > 0 ? 1 : 0);
-  DateTime? shift(DateTime d) {
-    final civil = switch (period) {
-      StatisticsPeriod.week || StatisticsPeriod.recent => DateTime.utc(
-        d.year,
-        d.month,
-        d.day - 7,
-        d.hour,
-        d.minute,
-        d.second,
-        d.millisecond,
-        d.microsecond,
-      ),
-      StatisticsPeriod.month => DateTime.utc(
-        d.year,
-        d.month - 1,
-        d.day,
-        d.hour,
-        d.minute,
-        d.second,
-        d.millisecond,
-        d.microsecond,
-      ),
-      StatisticsPeriod.year => DateTime.utc(
-        d.year - 1,
-        d.month,
-        d.day,
-        d.hour,
-        d.minute,
-        d.second,
-        d.millisecond,
-        d.microsecond,
-      ),
-      StatisticsPeriod.custom => DateTime.utc(
-        d.year,
-        d.month,
-        d.day - days,
-        d.hour,
-        d.minute,
-        d.second,
-        d.millisecond,
-        d.microsecond,
-      ),
-    };
-    if (period == StatisticsPeriod.month && civil.day != d.day ||
-        period == StatisticsPeriod.year && civil.day != d.day) {
-      return null;
-    }
-    // An IANA civil time must map to exactly one instant. Enumerating the
-    // location's offsets also handles half-hour transitions without normalizing
-    // a missing time or silently choosing one side of an ambiguous time.
-    final candidates = <int>{};
-    for (final zone in cal.location.zones) {
-      final instant = civil.microsecondsSinceEpoch - zone.offset.inMicroseconds;
-      final local = cal.local(
-        DateTime.fromMicrosecondsSinceEpoch(instant, isUtc: true),
-      );
-      if (local.year == civil.year &&
-          local.month == civil.month &&
-          local.day == civil.day &&
-          local.hour == civil.hour &&
-          local.minute == civil.minute &&
-          local.second == civil.second &&
-          local.millisecond == civil.millisecond &&
-          local.microsecond == civil.microsecond) {
-        candidates.add(instant);
-      }
-    }
-    return candidates.length == 1
-        ? DateTime.fromMicrosecondsSinceEpoch(candidates.single, isUtc: true)
-        : null;
-  }
-
-  final from = shift(start), to = shift(end);
-  return from == null || to == null
-      ? null
-      : StatisticsWindow(from, to, w.bucket);
 }
 
 /// C03: every metric entry is a topic, not a second equal-weight tab bar.

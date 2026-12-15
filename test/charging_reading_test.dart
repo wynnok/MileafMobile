@@ -1068,7 +1068,7 @@ void main() {
       -300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.bySemanticsLabel(RegExp('自定义日期，3月25日–31日')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('自定义日期，3月25日至31日')), findsOneWidget);
     expect(find.textContaining('仅看'), findsNothing);
     expect(find.text('查看完整区间'), findsNothing);
     final rebuilt = site.reads.lastWhere(
