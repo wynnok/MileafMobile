@@ -707,16 +707,11 @@ class _OverviewPageState extends State<OverviewPage>
       'ideal' => '理想续航',
       _ => '续航口径未知',
     };
-    // 站点声明电量历史或活动时间线时显示历史入口。为了不改变首屏预算，
-    // 入口是车况卡内「续航口径 / 记录时间」行尾的一枚文字动作，行高不变；
-    // 电量仪表整体也可点，读屏与大字用户不必精确命中文字。
-    Widget historyEntry() => Padding(
-      padding: const EdgeInsets.only(left: MileafSpace.s8),
-      child: _heroEntry(
-        context,
-        label: battery_copy.historyTitle,
-        onTap: _openBatteryHistory,
-      ),
+    // 入口与卡内文字共用同一左缘：窄屏折行到左下时不再额外缩进。
+    Widget historyEntry() => _heroEntry(
+      context,
+      label: battery_copy.historyTitle,
+      onTap: _openBatteryHistory,
     );
     Widget vehicleEntry() => Padding(
       padding: const EdgeInsets.only(left: MileafSpace.s8),

@@ -1478,4 +1478,62 @@ void main() {
     expect(find.text('已加载的活动里，没有与这个时刻相交的事件。'), findsNothing);
     expect(server.timelineCalls, 1);
   });
+
+  testWidgets('指标分段一行两个并铺满卡片宽度，第二行与第一行同宽同缘', (tester) async {
+    final server = BatteryServer(moment);
+    await pumpBatteryHistory(tester, server);
+    final metricRow = find.ancestor(
+      of: find.text('仪表电量'),
+      matching: find.byType(ChipRow),
+    );
+    expect(metricRow, findsOneWidget);
+    final row = tester.getRect(metricRow);
+    final track = tester.getRect(
+      find.descendant(
+        of: metricRow,
+        matching: find.byKey(MileafChipKeys.track),
+      ),
+    );
+    expect(track.width, closeTo(row.width, .01), reason: '指标组占满可用宽度，不再缩到内容宽度');
+    final labels = ['仪表电量', '可用电量', '额定续航', '理想续航'];
+    final rects = [
+      for (final label in labels)
+        tester.getRect(find.widgetWithText(StatusChip, label)),
+    ];
+    expect(rects[1].top, closeTo(rects[0].top, .01), reason: '一行两个');
+    expect(rects[2].top, greaterThan(rects[0].top));
+    expect(rects[3].top, closeTo(rects[2].top, .01));
+    for (final index in [0, 2]) {
+      final left = rects[index];
+      final right = rects[index + 1];
+      expect(left.width, closeTo(right.width, .01));
+      expect(left.left, closeTo(track.left + ChipRow.trackInset, .01));
+      expect(left.right, closeTo(right.right - right.width, .01));
+      expect(right.right, closeTo(track.right - ChipRow.trackInset, .01));
+    }
+    expect(rects[2].left, closeTo(rects[0].left, .01), reason: '第二行不贴左');
+  });
+
+  testWidgets('320 宽 200% 字号：指标分段仍两列铺满且不溢出', (tester) async {
+    final server = BatteryServer(moment);
+    await pumpBatteryHistory(
+      tester,
+      server,
+      size: const Size(320, 800),
+      textScale: 2,
+    );
+    expect(tester.takeException(), isNull);
+    final metricRow = find.ancestor(
+      of: find.text('额定续航'),
+      matching: find.byType(ChipRow),
+    );
+    final row = tester.getRect(metricRow);
+    final track = tester.getRect(
+      find.descendant(
+        of: metricRow,
+        matching: find.byKey(MileafChipKeys.track),
+      ),
+    );
+    expect(track.width, closeTo(row.width, .01));
+  });
 }

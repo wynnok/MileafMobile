@@ -236,4 +236,29 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('320×800 窄屏折行后：电量历史与卡内文字同一左缘', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await openOverviewVisual(
+      tester,
+      overviewHandler(),
+      briefing: true,
+      ownerCapabilities: true,
+    );
+    final entry = tester.getRect(find.text('电量历史'));
+    final detail = tester.getRect(find.textContaining('非实时').first);
+    expect(
+      entry.top,
+      greaterThan(detail.bottom),
+      reason: '360 以下入口折到卡片左下，不占续航行',
+    );
+    expect(
+      entry.left,
+      moreOrLessEquals(detail.left, epsilon: .5),
+      reason: '入口与卡内文字共用同一左缘，不额外缩进',
+    );
+  });
 }

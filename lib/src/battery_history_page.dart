@@ -775,7 +775,9 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
           ),
           if (showMetrics) ...[
             const SizedBox(height: MileafSpace.s12),
+            // 指标组占满可用宽度：四项两列时与期间分段同宽，第二行不贴左。
             ChipRow(
+              equalWidth: true,
               children: [
                 for (final metric in BatteryMetric.values)
                   StatusChip(
