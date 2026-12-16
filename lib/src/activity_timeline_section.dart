@@ -399,7 +399,7 @@ class _ActivityEventCard extends StatelessWidget {
                       height: MileafSpace.s32,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: hue.solid(colors).withValues(alpha: .16),
+                        color: hue.activitySelection(colors),
                       ),
                       child: Center(
                         child: MileafIcon(

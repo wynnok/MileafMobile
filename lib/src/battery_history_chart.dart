@@ -10,6 +10,7 @@ import 'battery_history.dart';
 import 'copy/battery.dart' as copy;
 import 'design/components/components.dart';
 import 'design/layout.dart';
+import 'design/history_axes.dart';
 import 'design/semantic.dart';
 import 'design/tokens.dart';
 import 'design/typography.dart';
@@ -58,11 +59,11 @@ class BatteryHistoryChart extends StatelessWidget {
     final chartHeight =
         (height ?? (large ? 240.0 : MileafSpace.detailChartHeight)) +
         bandReserve;
-    final axisStyle = type.caption.copyWith(color: colors.textFaint);
+    final axisStyle = type.caption.copyWith(color: colors.textSecondary);
     final scaler = MediaQuery.textScalerOf(context);
     final domain = batteryValueDomain(series);
-    final labels = _axisLabels(domain);
-    final axisPad = _axisPad(labels, axisStyle, scaler);
+    final labels = batteryAxisLabels(domain);
+    final axisPad = historyAxisPad(labels, axisStyle, scaler);
     final line = MileafDataDomain.energy.strong(colors);
     final selectedIndex = nearestSampleIndex(series.samples, selectedAt);
     final previous = previousReadableIndex(series.samples, selectedIndex);
@@ -200,40 +201,21 @@ double _niceStep(double raw) {
   return factor * magnitude;
 }
 
-List<String> _axisLabels(BatteryValueDomain domain) {
+List<String> batteryAxisLabels(BatteryValueDomain domain) {
   final decimals = domain.step >= 1 ? 0 : 1;
+  final middle = (domain.low + domain.high) / 2;
   return [
     grouped(domain.high, decimals: decimals),
-    grouped((domain.low + domain.high) / 2, decimals: decimals),
+    grouped(
+      middle,
+      decimals: middle % .5 != 0
+          ? 2
+          : middle % 1 != 0
+          ? 1
+          : decimals,
+    ),
     grouped(domain.low, decimals: decimals),
   ];
-}
-
-double _axisPad(List<String> labels, TextStyle style, TextScaler scaler) {
-  var widest = 0.0;
-  for (final label in labels) {
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    widest = math.max(widest, painter.width);
-    painter.dispose();
-  }
-  return widest + MileafSpace.s8;
-}
-
-Size _measureAxis(String text, TextStyle style, TextScaler scaler) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-    textScaler: scaler,
-    maxLines: 1,
-  )..layout();
-  final size = painter.size;
-  painter.dispose();
-  return size;
 }
 
 /// 事件带在测量与绘制时共用同一套几何：泳道高度、带与曲线间距、底部预留。
@@ -282,7 +264,7 @@ class _BatteryHistoryPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // 坐标文字随字号放大，留白按实际字高计算，避免 200% 大字时互相压字。
-    final axisSize = _measureAxis('10000', axisStyle, textScaler);
+    final axisSize = measureHistoryAxis('10000', axisStyle, textScaler);
     final topPad = math.max(
       MileafSpace.s8,
       axisSize.height / 2 + MileafSpace.inline2,
@@ -336,10 +318,7 @@ class _BatteryHistoryPainter extends CustomPainter {
       final right = math.min(plot.right, math.max(left + 1, xOf(span.end)));
       final rect = Rect.fromLTRB(left, plot.top, right, plot.bottom);
       final hue = activityKindHue(span.kind);
-      canvas.drawRect(
-        rect,
-        Paint()..color = hue.solid(colors).withValues(alpha: .16),
-      );
+      canvas.drawRect(rect, Paint()..color = hue.activitySelection(colors));
       canvas.drawRect(
         rect,
         Paint()
@@ -428,84 +407,33 @@ class _BatteryHistoryPainter extends CustomPainter {
         final right = math.min(plot.right, math.max(left + 2, xOf(span.end)));
         final hue = activityKindHue(span.kind);
         final highlighted = span.eventId == highlightedEventId;
-        final color = highlighted ? hue.strong(colors) : hue.solid(colors);
+        final color = hue.activityBand(colors, highlighted: highlighted);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTRB(left, top, right, top + laneHeight),
             const Radius.circular(MileafRadius.xs),
           ),
-          Paint()..color = color.withValues(alpha: highlighted ? 1 : .72),
+          Paint()..color = color,
         );
       }
     }
 
     // 坐标文字：X 轴首中末三处，Y 轴右缘三档。
-    Size label(String text, Offset anchor, {double align = 0}) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: axisStyle),
-        textDirection: TextDirection.ltr,
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      final size = painter.size;
-      painter.paint(
-        canvas,
-        Offset(
-          anchor.dx - painter.width * align,
-          anchor.dy - painter.height / 2,
-        ),
-      );
-      painter.dispose();
-      return size;
-    }
-
-    for (var index = 0; index < axisLabels.length; index++) {
-      final fraction = index / (axisLabels.length - 1);
-      final y = (plot.top + plot.height * fraction).clamp(
-        plot.top + axisSize.height / 2,
-        plot.bottom - axisSize.height / 2,
-      );
-      label(axisLabels[index], Offset(plot.right + MileafSpace.s4, y));
-    }
-
     final times = <DateTime>[
       series.from,
       series.from.add(Duration(microseconds: span ~/ 2)),
       series.to,
     ];
-    final tickLabels = [for (final time in times) tickLabel(time)];
-    final tickSizes = [
-      for (final text in tickLabels) _measureAxis(text, axisStyle, textScaler),
-    ];
-    for (var index = 0; index < times.length; index++) {
-      final align = switch (index) {
-        0 => 0.0,
-        2 => 1.0,
-        _ => .5,
-      };
-      if (index == 2 &&
-          tickSizes[0].width + tickSizes[2].width + MileafSpace.s4 >
-              plot.width) {
-        continue;
-      }
-      if (index == 1) {
-        final center = xOf(times[index]);
-        final half = tickSizes[1].width / 2;
-        if (center - half < tickSizes[0].width + MileafSpace.s4 ||
-            center + half > plot.right - tickSizes[2].width - MileafSpace.s4) {
-          // 空间只够两端：中间刻度宁可不画，也不与首末刻度叠字。
-          continue;
-        }
-      }
-      label(
-        tickLabels[index],
-        Offset(
-          xOf(times[index]),
-          plot.bottom + bandReserve + axisSize.height / 2 + MileafSpace.s4,
-        ),
-        align: align,
-      );
-    }
+    paintHistoryAxes(
+      canvas,
+      plot,
+      axisStyle,
+      textScaler,
+      axisSize,
+      axisLabels,
+      times.map(tickLabel).toList(),
+      bandReserve: bandReserve,
+    );
   }
 
   @override

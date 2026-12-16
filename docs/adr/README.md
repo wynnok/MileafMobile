@@ -27,7 +27,7 @@
 | [0019](0019-content-surfaces.md) | 统一内容色面与玻璃材质 | 已实施 | 层级与材质沿用，色值见 0021 |
 | [0020](0020-jade-palette.md) | 以青绿为主的五色体系 | 历史 | 取色由 0021 接续 |
 | [0021](0021-sky-mint-palette.md) | 天蓝与薄荷配色 | 现行 | 深青动作、六域色面、底栏原样 |
-| [0022](0022-owner-experience.md) | 四个主页面内的车主体验扩展 | accepted，[S01–S08](../implementation/README.md#1-交付总账) 已本地实施 | [增量规格](../specs/owner-experience.md) · [实施票据](../specs/owner-experience-tickets.md) |
+| [0022](0022-owner-experience.md) | 四个主页面内的车主体验扩展 | accepted，[A 批本地复核](../implementation/owner-experience/S09.md)，外部待验 | [增量规格](../specs/owner-experience.md) · [实施票据](../specs/owner-experience-tickets.md) |
 
 ## 阅读建议
 

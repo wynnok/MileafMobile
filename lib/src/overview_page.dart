@@ -701,7 +701,7 @@ class _OverviewPageState extends State<OverviewPage>
             overflow: TextOverflow.ellipsis,
             style: type.subheadline.copyWith(color: colors.heroText),
           );
-    final timeStyle = type.footnote.copyWith(color: colors.heroFaint);
+    final timeStyle = type.footnote.copyWith(color: colors.heroMuted);
     final rangeLabel = switch (d.battery?.rangeKind) {
       'rated' => '额定续航',
       'ideal' => '理想续航',
@@ -730,15 +730,30 @@ class _OverviewPageState extends State<OverviewPage>
     final range = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (d.battery?.rangeKm == null)
-          Text('— 暂无续航', style: type.metricMd.copyWith(color: colors.heroText))
-        else
-          MileafNumber(
-            value: d.battery?.rangeKm?.toStringAsFixed(0),
-            unit: 'km',
-            scale: MetricValueScale.display,
-            onHero: true,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: d.battery?.rangeKm == null
+                    ? Text(
+                        '— 暂无续航',
+                        style: type.metricMd.copyWith(color: colors.heroText),
+                      )
+                    : MileafNumber(
+                        value: d.battery?.rangeKm?.toStringAsFixed(0),
+                        unit: 'km',
+                        scale: MetricValueScale.display,
+                        onHero: true,
+                      ),
+              ),
+            ),
+            if (batteryHistoryAvailable &&
+                !reflow &&
+                MediaQuery.sizeOf(context).width >= 360)
+              historyEntry(),
+          ],
+        ),
         const SizedBox(height: MileafSpace.s4),
         Row(
           children: [
@@ -748,7 +763,6 @@ class _OverviewPageState extends State<OverviewPage>
                 style: type.subheadline.copyWith(color: colors.heroMuted),
               ),
             ),
-            if (batteryHistoryAvailable) historyEntry(),
           ],
         ),
         if (recorded != null) Text(recorded, style: timeStyle),
@@ -765,6 +779,106 @@ class _OverviewPageState extends State<OverviewPage>
                 ? MileafBatteryMetrics.largeTextSize
                 : MileafBatteryMetrics.size,
           );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            MileafSpace.s16,
+            MileafSpace.s12,
+            MileafSpace.s16,
+            MileafSpace.s12,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: MileafSpace.s8,
+                      runSpacing: MileafSpace.s4,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (glyph != null) ...[
+                              glyph,
+                              const SizedBox(width: MileafSpace.s8),
+                            ],
+                            statusWidget,
+                          ],
+                        ),
+                        ?powerWidget,
+                        if (since != null)
+                          Text(
+                            copy.stateSince(
+                              workspace.calendar!.local(since),
+                              now,
+                            ),
+                            style: timeStyle,
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (vehicleDetailAvailable && !reflow) vehicleEntry(),
+                ],
+              ),
+              const SizedBox(height: MileafSpace.s4),
+              large
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        range,
+                        const SizedBox(height: MileafSpace.s12),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: _gauge(child: arc),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: range),
+                        _gauge(child: arc),
+                      ],
+                    ),
+              if ((reflow || MediaQuery.sizeOf(context).width < 360) &&
+                  (batteryHistoryAvailable || vehicleDetailAvailable))
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    if (batteryHistoryAvailable) historyEntry(),
+                    if (vehicleDetailAvailable && reflow) vehicleEntry(),
+                  ],
+                ),
+              if (!_compactOverview) ...[
+                Divider(
+                  height: MileafSpace.s8,
+                  thickness: 1,
+                  color: colors.line,
+                ),
+                _todayStats(d, reflow),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  // §6 短屏将今日三项移到图后，大字保留单列顺序。
+  bool get _compactOverview =>
+      (MediaQuery.viewPaddingOf(context).top > 0 ||
+          batteryHistoryAvailable ||
+          vehicleDetailAvailable) &&
+      MediaQuery.sizeOf(context).height <= 844 &&
+      MediaQuery.textScalerOf(context).scale(14) <= 14;
+
+  Widget _todayStats(dto.Summary d, bool reflow) {
     final today = d.period.today;
     // R21.5：三列网格只用 metricSm。车况卡的三项都是短值，100% 时一行三格；
     // 大字按 R11 重排成一列（MetricGrid 在 150% 起收单列）。
@@ -793,7 +907,7 @@ class _OverviewPageState extends State<OverviewPage>
     ];
     // R21.5：100% 时一行三格；字号一变大就交给 MetricGrid 先收两列、再收一列。
     // 直接用 Row 三格时，宽格下的 MileafNumber 只能把单位裁掉（AU09 的变体）。
-    final stats = LayoutBuilder(
+    return LayoutBuilder(
       builder: (context, constraints) {
         final fits =
             constraints.maxWidth >=
@@ -806,78 +920,6 @@ class _OverviewPageState extends State<OverviewPage>
                 children: [for (final cell in cells) Expanded(child: cell)],
               );
       },
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            MileafSpace.s16,
-            MileafSpace.s12,
-            MileafSpace.s16,
-            MileafSpace.s12,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: MileafSpace.s8,
-                runSpacing: MileafSpace.s4,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (glyph != null) ...[
-                        glyph,
-                        const SizedBox(width: MileafSpace.s8),
-                      ],
-                      statusWidget,
-                    ],
-                  ),
-                  ?powerWidget,
-                  if (since != null)
-                    Text(
-                      copy.stateSince(workspace.calendar!.local(since), now),
-                      style: timeStyle,
-                    ),
-                  // S08：入口借用状态行剩余宽度，不新增一行，不挤走首屏绘图。
-                  if (vehicleDetailAvailable) vehicleEntry(),
-                ],
-              ),
-              const SizedBox(height: MileafSpace.s4),
-              large
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        range,
-                        const SizedBox(height: MileafSpace.s12),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: _gauge(child: arc),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(child: range),
-                        _gauge(child: arc),
-                      ],
-                    ),
-              const SizedBox(height: MileafSpace.s8),
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: colors.heroText.withValues(alpha: .12),
-              ),
-              const SizedBox(height: MileafSpace.s8),
-              stats,
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -894,17 +936,22 @@ class _OverviewPageState extends State<OverviewPage>
       key: key,
       onTap: onTap,
       borderRadius: BorderRadius.circular(MileafRadius.sm),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label, style: type.footnote.copyWith(color: colors.heroText)),
-          const SizedBox(width: MileafSpace.inline2),
-          MileafIcon(
-            MileafIconName.chevron,
-            size: MileafIconMetrics.inline,
-            color: colors.heroMuted,
-          ),
-        ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MileafLayout.touchTarget(context),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: type.footnote.copyWith(color: colors.heroText)),
+            const SizedBox(width: MileafSpace.inline2),
+            MileafIcon(
+              MileafIconName.chevron,
+              size: MileafIconMetrics.inline,
+              color: colors.heroMuted,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -997,10 +1044,7 @@ class _OverviewPageState extends State<OverviewPage>
   }
 
   Widget _periodBar() => Padding(
-    padding: const EdgeInsets.only(
-      top: MileafSpace.s16,
-      bottom: MileafSpace.s4,
-    ),
+    padding: const EdgeInsets.only(top: MileafSpace.s8, bottom: MileafSpace.s4),
     child: StatisticsPeriodControls(
       selection: period,
       calendar: workspace.calendar!,
@@ -1058,7 +1102,7 @@ class _OverviewPageState extends State<OverviewPage>
         '$label $parts 公里，${drives ?? '—'} ${terms.tripCount}，'
         '${_deltaSentence ?? ''}';
     return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.s16),
+      padding: const EdgeInsets.only(top: MileafSpace.s4),
       child: MileafModuleCard(
         // §6 退让阶梯第 2 步：焦点卡内边 16 → 12，为首屏预算腾出 8。
         hue: value == null ? null : MileafDataDomain.journey.hue,
@@ -1071,23 +1115,38 @@ class _OverviewPageState extends State<OverviewPage>
             MileafPeriodHeader(label: label, range: window),
             // PD12（MG06/D1）：卡头 → 焦点值间距 s4 → s12。
             const SizedBox(height: MileafSpace.s12),
-            MetricBlock(
-              semanticLabel: semantic,
-              hue: value == null ? null : MileafDataDomain.journey.hue,
-              value: value == null ? null : parts,
-              unit: 'km',
-              scale: MetricValueScale.metricLg,
-            ),
-            if (_deltaSentence case final delta?) ...[
-              const SizedBox(height: MileafSpace.s4),
-              Text(
-                delta,
-                style: context.type.subheadline.copyWith(
-                  color: context.colors.textSecondary,
+            Wrap(
+              spacing: MileafSpace.s8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth:
+                        MediaQuery.sizeOf(context).width <= 360 &&
+                            MediaQuery.textScalerOf(context).scale(14) <= 14 &&
+                            parts.length <= 6
+                        ? 180
+                        : double.infinity,
+                  ),
+                  child: MetricBlock(
+                    semanticLabel: semantic,
+                    hue: value == null ? null : MileafDataDomain.journey.hue,
+                    value: value == null ? null : parts,
+                    unit: 'km',
+                    scale: MetricValueScale.metricLg,
+                  ),
                 ),
-              ),
-            ],
-            const SizedBox(height: MileafSpace.s16),
+                if (_deltaSentence case final delta?) ...[
+                  Text(
+                    delta,
+                    style: context.type.subheadline.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: MileafSpace.s8),
             if (chargeDates != null &&
                 chargeDates != window &&
                 (metric == _Metric.charge || metric == _Metric.cost))
@@ -2158,6 +2217,14 @@ class _OverviewPageState extends State<OverviewPage>
                         onAction: () => loadStats('charging', force: true),
                       ),
                     _focusCard(),
+                    if (_compactOverview && data != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: MileafSpace.s16),
+                        child: MileafModuleCard(
+                          hue: MileafDataDomain.energy.hue,
+                          child: _todayStats(data!, false),
+                        ),
+                      ),
                     if (driving != null || charging != null) _readingPlate(),
                     if (data != null) _recentSection(data!),
                     _continueSection(),

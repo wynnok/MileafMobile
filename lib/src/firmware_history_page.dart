@@ -337,7 +337,7 @@ class _FirmwareHistoryPageState extends State<FirmwareHistoryPage>
             padding: const EdgeInsets.only(top: MileafSpace.s12),
             child: Text(
               copy.endOfList,
-              style: type.footnote.copyWith(color: colors.textFaint),
+              style: type.footnote.copyWith(color: colors.textSecondary),
             ),
           ),
         if (_checkedAt != null)

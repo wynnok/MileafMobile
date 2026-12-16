@@ -329,6 +329,10 @@ void main() {
     expect(views.last.selectedAt, DateTime.utc(2026, 12, 1, 6));
     server.failHistory = true;
     await tapChip(tester, '近 7 天');
+    expect(
+      DateTime.parse(server.timelineQueries.last['from']!),
+      moment.subtract(const Duration(days: 7)),
+    );
     expect(views.last.window, BatteryWindow.recentDay);
     expect(views.last.from, moment.subtract(const Duration(days: 1)));
     expect(
@@ -1393,6 +1397,19 @@ void main() {
       findsNothing,
     );
     expect(find.text('加载更多活动'), findsNothing);
+  });
+
+  testWidgets('不支持之后刷新失败可重试恢复', (tester) async {
+    final server = BatteryServer(moment)..status = 'unsupported';
+    await pumpBatteryHistory(tester, server);
+    server.failHistory = true;
+    await tester.tap(find.byTooltip('刷新电量历史'));
+    await tester.pumpAndSettle();
+    expect(find.text('没能读取电量历史'), findsOneWidget);
+    server.failHistory = false;
+    server.status = null;
+    await tapChip(tester, '重试');
+    expect(find.byType(BatteryHistoryChart), findsOneWidget);
   });
 
   testWidgets('电量请求未返回时活动可独立阅读', (tester) async {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'copy/vehicle_detail.dart' as copy;
 import 'design/components/components.dart';
 import 'design/layout.dart';
+import 'design/history_axes.dart';
 import 'design/semantic.dart';
 import 'design/tokens.dart';
 import 'design/typography.dart';
@@ -39,11 +40,11 @@ class EnvironmentHistoryChart extends StatelessWidget {
     final large = MileafLayout.largeText(context);
     final chartHeight =
         height ?? (large ? 240.0 : MileafSpace.detailChartHeight);
-    final axisStyle = type.caption.copyWith(color: colors.textFaint);
+    final axisStyle = type.caption.copyWith(color: colors.textSecondary);
     final scaler = MediaQuery.textScalerOf(context);
     final domain = temperatureDomain(series);
     final labels = temperatureAxisLabels(domain);
-    final axisPad = _axisPad(labels, axisStyle, scaler);
+    final axisPad = historyAxisPad(labels, axisStyle, scaler);
     final line = MileafDataDomain.climate.strong(colors);
     final selectedIndex = nearestEnvironmentIndex(series.samples, selectedAt);
     final previous = previousEnvironmentIndex(series.samples, selectedIndex);
@@ -120,33 +121,6 @@ class EnvironmentHistoryChart extends StatelessWidget {
   }
 }
 
-double _axisPad(List<String> labels, TextStyle style, TextScaler scaler) {
-  var widest = 0.0;
-  for (final label in labels) {
-    final painter = TextPainter(
-      text: TextSpan(text: label, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    widest = math.max(widest, painter.width);
-    painter.dispose();
-  }
-  return widest + MileafSpace.s8;
-}
-
-Size _measureAxis(String text, TextStyle style, TextScaler scaler) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-    textScaler: scaler,
-    maxLines: 1,
-  )..layout();
-  final size = painter.size;
-  painter.dispose();
-  return size;
-}
-
 /// 用 PathMetrics 沿折线切出虚线：只在同一连续段内画，跨断点不连线。
 Path _dashPath(Path source, List<double> pattern) {
   final dashed = Path();
@@ -193,7 +167,7 @@ class _EnvironmentHistoryPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final axisSize = _measureAxis('−100.0', axisStyle, textScaler);
+    final axisSize = measureHistoryAxis('−100.0', axisStyle, textScaler);
     final topPad = math.max(
       MileafSpace.s8,
       axisSize.height / 2 + MileafSpace.inline2,
@@ -317,71 +291,20 @@ class _EnvironmentHistoryPainter extends CustomPainter {
       }
     }
 
-    Size label(String text, Offset anchor, {double align = 0}) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: axisStyle),
-        textDirection: TextDirection.ltr,
-        textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      final size = painter.size;
-      painter.paint(
-        canvas,
-        Offset(
-          anchor.dx - painter.width * align,
-          anchor.dy - painter.height / 2,
-        ),
-      );
-      painter.dispose();
-      return size;
-    }
-
-    for (var index = 0; index < axisLabels.length; index++) {
-      final fraction = index / (axisLabels.length - 1);
-      final y = (plot.top + plot.height * fraction).clamp(
-        plot.top + axisSize.height / 2,
-        plot.bottom - axisSize.height / 2,
-      );
-      label(axisLabels[index], Offset(plot.right + MileafSpace.s4, y));
-    }
-
     final times = <DateTime>[
       series.from,
       series.from.add(Duration(microseconds: span ~/ 2)),
       series.to,
     ];
-    final labels = tickLabels(times);
-    final tickSizes = [
-      for (final text in labels) _measureAxis(text, axisStyle, textScaler),
-    ];
-    for (var index = 0; index < times.length; index++) {
-      final align = switch (index) {
-        0 => 0.0,
-        2 => 1.0,
-        _ => .5,
-      };
-      if (index == 2 &&
-          tickSizes[0].width + tickSizes[2].width + MileafSpace.s4 >
-              plot.width) {
-        continue;
-      }
-      if (index == 1) {
-        final center = xOf(times[index]);
-        final half = tickSizes[1].width / 2;
-        if (center - half < tickSizes[0].width + MileafSpace.s4 ||
-            center + half > plot.right - tickSizes[2].width - MileafSpace.s4) {
-          continue;
-        }
-      }
-      label(
-        labels[index],
-        Offset(
-          xOf(times[index]),
-          plot.bottom + axisSize.height / 2 + MileafSpace.s4,
-        ),
-        align: align,
-      );
-    }
+    paintHistoryAxes(
+      canvas,
+      plot,
+      axisStyle,
+      textScaler,
+      axisSize,
+      axisLabels,
+      tickLabels(times),
+    );
   }
 
   @override

@@ -994,12 +994,12 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
               children: [
                 Text(
                   copy.axisUnitNote,
-                  style: type.footnote.copyWith(color: colors.textFaint),
+                  style: type.footnote.copyWith(color: colors.textSecondary),
                 ),
                 const SizedBox(height: MileafSpace.s4),
                 Text(
                   copy.chartHint,
-                  style: type.footnote.copyWith(color: colors.textFaint),
+                  style: type.footnote.copyWith(color: colors.textSecondary),
                 ),
               ],
             ),

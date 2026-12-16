@@ -503,24 +503,22 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('P01 首屏预算：读数头完整 + 绘图区首 80（有效视口）', (tester) async {
-      final semantics = tester.ensureSemantics();
-      await pumpP01(tester, size: const Size(360, 800), safeArea: true);
-      final navTop = tester.getRect(find.byType(MileafNavBar)).top;
-      expect(
-        tester.getRect(find.byKey(MileafChartGrammar.readoutLiveKey)).bottom,
-        lessThanOrEqualTo(navTop),
-        reason: 'P01 读数头完整',
-      );
-      final visible = navTop - _plotRect(tester).top;
-      expect(visible, greaterThanOrEqualTo(80), reason: 'P01 绘图区至少首 80 可见');
-      expect(tester.takeException(), isNull);
-      semantics.dispose();
-      // D-AP08-11（待用户裁定）：按有效视口实测绘图区首 **0** 可见（预算 80），
-      // 读数头下沿 710 > 导航上沿 704。修法需走 §6 退让阶梯第 3 步（紧凑读数行）
-      // 或由用户裁定预算，故本用例先跳过而不是保留全高测法的假通过。
-    }, skip: true);
-
+    for (final safe in [false, true]) {
+      testWidgets('P01 首屏预算：读数头完整 + 绘图区首 80（有效视口 safe=$safe）', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpP01(tester, size: const Size(360, 800), safeArea: safe);
+        final navTop = tester.getRect(find.byType(MileafNavBar)).top;
+        expect(
+          tester.getRect(find.byKey(MileafChartGrammar.readoutLiveKey)).bottom,
+          lessThanOrEqualTo(navTop),
+          reason: 'P01 读数头完整',
+        );
+        final visible = navTop - _plotRect(tester).top;
+        expect(visible, greaterThanOrEqualTo(80), reason: 'P01 绘图区至少首 80 可见');
+        expect(tester.takeException(), isNull);
+        semantics.dispose();
+      });
+    }
     testWidgets('320×568 200% 不溢出，每视口至多一个 display 与一个 metricLg', (
       tester,
     ) async {

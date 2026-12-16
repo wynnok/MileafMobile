@@ -33,7 +33,7 @@
 | 主题 | 规格 | 实施 tickets | 交付手册 |
 | --- | --- | --- | --- |
 | v1 主体（Spec #1 增量） | [mobile-v1.md](specs/mobile-v1.md) | — | — |
-| **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [S01–S08 交付总账](implementation/README.md#1-交付总账) |
+| **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [A 批本地复核与外部待验](implementation/owner-experience/S09.md) |
 | 视觉系统 A「夜航」（历史） | [visual-system-a.md](specs/visual-system-a.md) | [tickets](specs/visual-system-a-tickets.md) | — |
 | 外观 v2（强调色与默认外观） | [appearance-v2.md](specs/appearance-v2.md) | [tickets](specs/appearance-v2-tickets.md) | — |
 | UI/UX 精修（R/P/S/G） | [ui-ux-refinement.md](specs/ui-ux-refinement.md) | [tickets](specs/ui-ux-refinement-tickets.md) | [delivery](specs/ui-ux-refinement-delivery.md) |

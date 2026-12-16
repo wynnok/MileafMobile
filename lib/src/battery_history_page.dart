@@ -270,16 +270,13 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
         _window = requested;
       }
       if (!_timelineAvailable) _resetTimeline();
-      // A failed window switch keeps the current graph and its associated events.
-      final changingWindow = _data != null && previousWindow != requested;
-      if (!changingWindow) {
-        _startTimelineReload(
-          range,
-          windowChanged: previousWindow != requested,
-          force: force,
-          reads: reads,
-        );
-      }
+      // 两路独立读取。保留旧曲线时，只联动同一窗口的活动。
+      _startTimelineReload(
+        range,
+        windowChanged: previousWindow != requested || !_sameWindow,
+        force: force,
+        reads: reads,
+      );
       final result = reads.supports(OwnerFeature.batteryHistory)
           ? await reads.battery(range, force: force)
           : null;
@@ -305,14 +302,6 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
           _selectNearest(_selectedAt);
         }
       });
-      if (changingWindow) {
-        _startTimelineReload(
-          range,
-          windowChanged: true,
-          force: force,
-          reads: reads,
-        );
-      }
     } catch (_) {
       if (!mounted || token != _token) return;
       _retryWindow = requested;
@@ -526,8 +515,12 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
     _publish();
   }
 
+  bool get _sameWindow =>
+      _timelineRequest == null ||
+      _timelineRequest!.to.difference(_timelineRequest!.from) == _window.span;
+
   void _changeWindow(BatteryWindow window) {
-    if (window == _window) return;
+    if (window == _window && _sameWindow) return;
     _load(target: window);
   }
 
@@ -570,7 +563,10 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
     final type = context.type;
     final series = _series;
     final canLink =
-        series != null && !series.isEmpty && _timelineStatus != 'unsupported';
+        _sameWindow &&
+        series != null &&
+        !series.isEmpty &&
+        _timelineStatus != 'unsupported';
     final content = <Widget>[
       SectionHeader(
         title: copy.historyTitle,
@@ -596,9 +592,11 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
           ),
         ),
       if (_loading) const MileafProgressLine(),
-      if (_error != null && _data == null && _timelineAvailable)
+      if (_error != null &&
+          (_data == null || _unsupportedHistory) &&
+          _timelineAvailable)
         _controls(context, showMetrics: false),
-      if (_error != null && _data == null)
+      if (_error != null && (_data == null || _unsupportedHistory))
         Padding(
           padding: const EdgeInsets.only(top: MileafSpace.s12),
           child: StateView(
@@ -736,7 +734,7 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
                 activity_copy.timelineCheckedNote(
                   dates.formatPrecise(_wall(_timelineCheckedAt!)),
                 ),
-                style: type.footnote.copyWith(color: colors.textFaint),
+                style: type.footnote.copyWith(color: colors.textSecondary),
               ),
             ),
         ],
@@ -835,7 +833,7 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
     final value = index == null ? null : series.samples[index].value;
     final previous = previousReadableIndex(series.samples, index);
     final next = nextReadableIndex(series.samples, index);
-    final bands = _timelineAvailable
+    final bands = _sameWindow && _timelineAvailable
         ? _activityBands()
         : const <ActivityChartSpan>[];
     final selectedEvent = _selectedEvent;
@@ -908,10 +906,11 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
             padding: const EdgeInsets.only(top: MileafSpace.s8),
             child: Text(
               copy.axisUnitNote(_metric),
-              style: type.footnote.copyWith(color: colors.textFaint),
+              style: type.footnote.copyWith(color: colors.textSecondary),
             ),
           ),
-          if (_timelineAvailable &&
+          if (_sameWindow &&
+              _timelineAvailable &&
               widget.timelineSlot == null &&
               _timelineStatus != 'unsupported') ...[
             const SizedBox(height: MileafSpace.s12),

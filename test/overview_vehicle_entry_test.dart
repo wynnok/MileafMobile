@@ -186,6 +186,10 @@ void main() {
 
   testWidgets('360×800 双入口首屏：车况卡完整、绘图区首 80 可见', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.padding = tester.view.viewPadding;
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -204,10 +208,25 @@ void main() {
       briefing: true,
       ownerCapabilities: true,
     );
-    final viewport = tester.getRect(find.byType(RefreshIndicator));
+    final viewport = tester.getRect(find.byType(MileafNavBar));
+    for (final label in ['电量历史', '车况详情']) {
+      expect(
+        tester
+            .getSize(
+              find
+                  .ancestor(
+                    of: find.text(label),
+                    matching: find.byType(InkWell),
+                  )
+                  .first,
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+    }
     expect(
       tester.getRect(find.byKey(const ValueKey('overview-status'))).bottom,
-      lessThanOrEqualTo(viewport.bottom),
+      lessThanOrEqualTo(viewport.top),
     );
     expect(find.text('电量历史'), findsOneWidget);
     expect(find.text('车况详情'), findsOneWidget);
@@ -222,7 +241,7 @@ void main() {
         .toList();
     final plot = rects.reduce((a, b) => a.height >= b.height ? a : b);
     expect(
-      viewport.bottom - plot.top,
+      viewport.top - plot.top,
       greaterThanOrEqualTo(80),
       reason: 'S06/S08 入口不得挤占首屏绘图预算',
     );

@@ -16,6 +16,7 @@
 | [车主体验 S06](owner-experience/S06.md) | OX-A06 电量历史、断点与系列切换，含 S07、S08 交接 |
 | [车主体验 S07](owner-experience/S07.md) | OX-A07 活动时间线、图表事件联动与原记录往返 |
 | [车主体验 S08](owner-experience/S08.md) | OX-A08 车况、胎压与温度，OX-A09 固件履历，含第五轮联合复核 |
+| [车主体验 S09](owner-experience/S09.md) | OX-A10 首批七项集成、有效视口、双轴修复与外部待验 |
 | [final-verification.md](final-verification.md) | v1 本地交付与最终验证（门禁表、产物摘要、未通过的外部验收） |
 | [acceptance.md](acceptance.md) | 验收矩阵与响应复验 |
 | [code-review.md](code-review.md) | implement-spec 两轴审查与修复记录 |

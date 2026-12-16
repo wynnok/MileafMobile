@@ -330,6 +330,18 @@ void main() {
       expect(domain.step, 5);
     });
 
+    test('续航轴中线保留半公里', () {
+      final series = seriesOf([
+        _point('2026-12-01T01:00:00Z', rated: 300.05),
+        _point('2026-12-01T02:00:00Z', rated: 301.15),
+      ], BatteryMetric.ratedRange);
+      expect(batteryAxisLabels(batteryValueDomain(series)), [
+        '302',
+        '300.5',
+        '299',
+      ]);
+    });
+
     test('续航按十公里级步长取整', () {
       final series = seriesOf([
         _point('2026-12-01T01:00:00Z', rated: 380),

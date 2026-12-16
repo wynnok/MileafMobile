@@ -481,6 +481,12 @@ enum MileafHue {
 
   final MileafHueRamp _ramp;
 
+  Color activitySelection(MileafColors colors) =>
+      solid(colors).withValues(alpha: .16);
+
+  Color activityBand(MileafColors colors, {required bool highlighted}) =>
+      highlighted ? strong(colors) : solid(colors).withValues(alpha: .72);
+
   /// The fill of an outlined chart marker.
   Color get marker => _ramp.marker;
 

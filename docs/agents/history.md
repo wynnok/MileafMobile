@@ -129,3 +129,7 @@
 - 2026-12-15 第四轮对照 67a4c12 与 a93b4dc 复核 [S05](../implementation/owner-experience/S05.md) 和 [S06](../implementation/owner-experience/S06.md)，按授权仅在 main 本地提交。修正缺费实际截止、异常覆盖、返回位置和进行中状态，修正历史断点截断、切车隔离、缺值选点、失败重试与时间来源。定向 140 通过，全量 1438 通过、69 跳过、0 失败。渲染和入口复验 17 通过，共 29 张合成样张。格式 305 文件无变化，分析仅 AP10:342 既有 info。S07、S08 依赖就绪，概览单写归 S08。AP08 与外部验收仍待复核。
 
 - 2026-12-15 第五轮对照 67a4c12 和 cc47a8a 复核 [S07](../implementation/owner-experience/S07.md) 与 [S08](../implementation/owner-experience/S08.md)，按授权仅在 main 本地提交。修复仅时间线误提示、活动并发与分页范围、概览币种、换车摘要隔离及样本不足状态。定向 124 项通过，含文案和裸值守卫。全量 1529 通过、86 跳过、0 失败。格式检查 322 文件无变更，分析仅 AP10:342 既有 info（退出 1）。 另跑渲染 28 项通过。S09 可启动，AP08 安全区偏差与外部验证仍待复核。
+
+- 2026-12-15 [S09 / OX-A10](../implementation/owner-experience/S09.md) 固定 67a4c12 复核 A 批。修复概览命中与有效视口、历史轴读数、跨窗口活动和失败重试。定向 280 通过，全量 1534 通过、85 跳过、0 失败。分析仅 AP10:342 既有 info，格式 324 文件无变化，守卫通过。Flutter 合成原图 110 张。外部验收保留，未提交。
+
+- 2026-12-15 按用户要求将版本名改为 0.1.4，沿用工作区构建号 5。通过 tool/flutterw android assembleRelease 构建 ARM64 单架构 APK，核对包内版本、arm64-v8a、研发签名和 16 KiB ZIP 对齐。SHA-256 `afd4ab2c3ed245c514df76eb624f4a86ec0306d4516aae1d34ea88a5d8e36f39`。
