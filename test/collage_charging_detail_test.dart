@@ -6,8 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mileaf/main.dart';
+import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/map/map_consent.dart';
 import 'package:mileaf/src/map/map_key.dart';
+import 'package:mileaf/src/map/map_panel.dart';
 import 'package:mileaf/src/map/map_platform.dart';
 
 import 'support/fake_map_platform.dart';
@@ -18,6 +20,7 @@ import 'package:mileaf/src/workspace.dart';
 import 'support/session_store.dart';
 import 'support/vehicle_preferences.dart';
 import 'support/test_trust_store.dart' show MemoryTrustStore;
+import 'charging_expansion_test.dart' show detailV2, seriesV2;
 import 'charging_test.dart' show MemoryCurrency;
 
 Map<String, dynamic> fixture(String name) =>
@@ -71,6 +74,14 @@ http.Response initial(http.Request request) {
   return response(summary);
 }
 
+Future<void> openDetail(WidgetTester tester, Widget application) async {
+  await tester.pumpWidget(application);
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
+  await tester.tap(find.text('最近充电').hitTestable());
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('360x800充电详情先展示主要结果和完整默认功率图', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -88,11 +99,7 @@ void main() {
       }
       return initial(request);
     });
-    await tester.pumpWidget(app(client));
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
-    await tester.tap(find.text('最近充电').hitTestable());
-    await tester.pumpAndSettle();
+    await openDetail(tester, app(client));
     expect(find.textContaining('服务端采样'), findsNothing);
     expect(find.textContaining('采样峰值不等同原始峰值'), findsNothing);
     // P05：身份行与电量卡在上，标题写「充电过程」。
@@ -107,6 +114,40 @@ void main() {
     expect(800 - graph.top, greaterThanOrEqualTo(120));
     expect(graph.top, greaterThan(0));
   });
+  testWidgets('充电过程九项指标折行后与图表左右对齐', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/charging-sessions/1')) {
+        return response(detailV2());
+      }
+      if (request.url.path.endsWith('/charging-sessions/1/series')) {
+        final body = seriesV2();
+        body['capabilities']['fields'].addAll({
+          'actual_current_a': true,
+          'pilot_current_a': true,
+          'outside_temp_c': true,
+          'rated_range_km': true,
+          'ideal_range_km': true,
+          'charge_energy_added_kwh': true,
+        });
+        return response(body);
+      }
+      return initial(request);
+    });
+    await openDetail(tester, app(client));
+    expect(
+      find.descendant(
+        of: find.byType(TimeSeriesChart),
+        matching: find.byType(StatusChip),
+      ),
+      findsNWidgets(9),
+    );
+    final track = tester.getRect(find.byKey(MileafChipKeys.track));
+    final plot = tester.getRect(find.byKey(const Key('charging-time-chart')));
+    expect((track.left, track.right), (plot.left, plot.right));
+  });
+
   for (final state in ['normal', 'missing', 'tile-failure']) {
     testWidgets('充电地点地图 $state 保留SOC和功率结果且不泄漏站点凭据', (tester) async {
       final client = MockClient((request) async {
@@ -128,13 +169,10 @@ void main() {
       await consent.grant('高德地图');
       final keys = await configuredMapKeys();
       addTearDown(keys.dispose);
-      await tester.pumpWidget(
+      await openDetail(
+        tester,
         app(client, mapConsent: consent, mapPlatform: fake, mapKeys: keys),
       );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
-      await tester.tap(find.text('最近充电').hitTestable());
-      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('40% → 70%'), 200);
       expect(find.text('40% → 70%'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('充电过程'), 200);
@@ -152,6 +190,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(fake.scene, isNotNull);
         expect(find.textContaining('GS(test)'), findsOneWidget);
+        final map = find.byType(MapPanel);
+        final card = find.ancestor(
+          of: map,
+          matching: find.byType(MileafGroupCard),
+        );
+        expect(tester.getRect(map), tester.getRect(card));
       }
       expect(tester.takeException(), isNull);
     });

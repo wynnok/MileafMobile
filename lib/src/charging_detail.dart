@@ -654,6 +654,7 @@ class _ChargingDetailPageState extends State<ChargingDetailPage>
         readoutScale: ChartReadoutScale.detail,
         emptyMessage: '这次充电没有采样点',
         headerTrailing: ChipRow(
+          equalWidth: true,
           children: [
             StatusChip(
               label: '功率',
@@ -680,30 +681,20 @@ class _ChargingDetailPageState extends State<ChargingDetailPage>
   Widget _mapCard(dto.ChargingSessionDetail d) => _group(
     title: '充电地点',
     rows: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          MileafSpace.cardPad,
-          0,
-          MileafSpace.cardPad,
-          MileafSpace.cardPad,
-        ),
-        child: MapPanel(
-          key: ValueKey(
-            'charging-map:${owner.generation}:$vehicle:${widget.id}',
+      MapPanel(
+        key: ValueKey('charging-map:${owner.generation}:$vehicle:${widget.id}'),
+        scene: placeScene(
+          location: MapCoordinate(
+            d.location.lat?.toDouble(),
+            d.location.lon?.toDouble(),
           ),
-          scene: placeScene(
-            location: MapCoordinate(
-              d.location.lat?.toDouble(),
-              d.location.lon?.toDouble(),
-            ),
-            brightness: Theme.of(context).brightness,
-            interactive: false,
-          ),
-          consent: _mapConsent,
-          platform: _mapPlatform,
-          height: MileafLayout.mapHeight(context, normal: 180),
-          borderRadius: BorderRadius.circular(MileafRadius.lg),
+          brightness: Theme.of(context).brightness,
+          interactive: false,
         ),
+        consent: _mapConsent,
+        platform: _mapPlatform,
+        height: MileafLayout.mapHeight(context, normal: 180),
+        borderRadius: BorderRadius.zero,
       ),
     ],
   );
