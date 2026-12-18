@@ -248,3 +248,11 @@
 ### 2026-12-18 · 长期续航与停放观察同页展示
 
 - 概览和统计均直接进入完整长期专题，取消分流，按电光瓷 V11.1 共享单焦点和页尾说明。保留独立刷新、时间窗口、分页、缺能力与异常，补齐续航空态月窗切换。双轴审查与 44 张本地样张见[实施记录](../implementation/volt-ceramic.md)。全量 1611 通过、226 跳过、0 失败，文案基线未扩大，格式零变更。lib/test 分析通过，全仓分析仍有 creator 私有脚本 MemoryTrustStore 两项诊断，未改动该目录。未验真机与真实站点。
+
+### 2026-12-18 · 0.1.5+6 整合提交、推送 main 与真机验证包
+
+- 按用户要求把工作区在途内容整合为两条提交：`63fa613` docs（ADR 0023／0024、Spec、票据、实施记录、三索引、AGENTS 与 README 状态）与 `7ee9ce4` feat（Prism 与电光瓷在 `lib/`、`test/` 的全部实施及 `pubspec.yaml` 0.1.5+6）；`main` 本地三条（含既有 `06fe5b7`）一并推送，`origin/main` 由 `8a03c68` 前进到 `7ee9ce4`。
+- 推送过程：HTTPS 直连两次失败（`Error in the HTTP2 framing layer`、443 连接超时，DNS 正常），改经本机 Clash 代理 `127.0.0.1:7890` 一次成功；未改任何全局 git 或系统代理配置。
+- 收口验证：`tool/flutterw analyze --no-pub lib test` 无诊断（此前的 `apple_polish_ap10_test.dart` 单条 info 随本轮测试改动消失）、`dart format` 338 文件 0 变更、全量 **1611 通过 / 226 跳过 / 0 失败**。
+- Android arm64 Release 经 `tool/flutterw android assembleRelease -Ptarget-platform=android-arm64 -Psplit-per-abi=true -Pforce-version-code-ignoring-abi=true`（`MILEAF_HOST_ANDROID_SDK` 指主机 SDK，隔离探针通过，DSH 侧需一次 `danger-full-access`）构建成功，用时 41 秒。产物 `build/app/outputs/apk/release/app-arm64-v8a-release.apk`：`app.mileaf.mileaf`、versionCode 6 / versionName 0.1.5、仅 `arm64-v8a`、67,829,063 字节、SHA-256 `c9bb8475ef3e768f42f12f91d363618ce4e2d9765b135f9ab6a2e4153bf2a7d7`、`apksigner` 校验通过（沿用本地调试签名）、`zipalign` 对齐通过、compileSdk 36。交付副本 `build/releases/mileaf-0.1.5-6-arm64-v8a-release.apk`（忽略目录）。
+- `adb devices -l` 无设备，安装与启动未进行，真机验证留给用户；外部 gate #11／#16／#17 与用户视觉评审不因本轮关闭。
