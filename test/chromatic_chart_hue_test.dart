@@ -67,15 +67,32 @@ List<Color> _decorationColors(WidgetTester tester, Type type) => [
 ];
 
 void main() {
+  test('小占比构成段不反向绘制', () {
+    final arcs = shareRingArcs(fractions: const [.999, .001], radius: 46);
+    expect(arcs.last.$3, inExclusiveRange(0, .007));
+  });
+  testWidgets('区间条保留方向、零、满值和未知读屏', (tester) async {
+    for (final (start, end, label) in [
+      (100, 0, '出发 100 %，到达 0 %'),
+      (0, null, '出发 0 %，到达 未知'),
+    ]) {
+      await pumpComponent(
+        tester,
+        SocIntervalBar(start: start, end: end, hue: MileafHue.mint),
+      );
+      expect(find.bySemanticsLabel('电量区间，$label，尺度 0 至 100%'), findsOneWidget);
+      expect(_decorationColors(tester, SocIntervalBar), [
+        light.segmentTrack,
+        if (end != null) MileafHue.mint.solid(light),
+      ]);
+    }
+  });
   group('BatteryArc.hue', () {
-    testWidgets('hue 缺省：弧取 accent、轨道仍 accent × trackOpacity', (tester) async {
+    testWidgets('hue 缺省：弧取 accent、轨道用 wash', (tester) async {
       await pumpComponent(tester, const BatteryArc(level: 68));
       final (arc, track) = _arcColors(tester);
       expect(arc, light.accent);
-      expect(
-        track,
-        light.accent.withValues(alpha: MileafBatteryMetrics.trackOpacity),
-      );
+      expect(track, light.segmentTrack);
     });
 
     testWidgets('hue 缺省且 onHero：弧取 accentHero', (tester) async {
@@ -90,12 +107,8 @@ void main() {
       );
       final (arc, track) = _arcColors(tester);
       expect(arc, MileafHue.mint.solid(light));
-      expect(arc, const Color(0xFF23715D));
-      expect(
-        track,
-        light.accent.withValues(alpha: MileafBatteryMetrics.trackOpacity),
-        reason: '轨道是次级元素，不跟随色相',
-      );
+      expect(arc, const Color(0xFF009665));
+      expect(track, light.segmentTrack, reason: '轨道是次级元素，不跟随色相');
     });
 
     testWidgets('hue 在深色取深色档', (tester) async {
@@ -104,7 +117,21 @@ void main() {
         const BatteryArc(level: 68, hue: MileafHue.mint),
         brightness: Brightness.dark,
       );
-      expect(_arcColors(tester).$1, const Color(0xFFA0EDD0));
+      expect(_arcColors(tester).$1, const Color(0xFF2BE3A0));
+    });
+
+    testWidgets('焦点环用亮弧、白色 16% 轨道与 7.5 描边', (tester) async {
+      await pumpComponent(
+        tester,
+        const MileafModuleCard.focused(
+          hue: MileafHue.mint,
+          child: BatteryArc(level: 68, hue: MileafHue.mint, onHero: true),
+        ),
+      );
+      final (arc, track) = _arcColors(tester);
+      expect(arc, light.focusCard(MileafHue.mint).heroAccent);
+      expect(track, const Color(0xFFFFFFFF).withValues(alpha: .16));
+      expect(MileafSpace.ringStroke, 7.5);
     });
   });
 
@@ -144,10 +171,10 @@ void main() {
         MileafHue.mint.secondarySeries(light),
         segments[2].color,
       ]);
-      expect(MileafHue.mint.secondarySeries(light), const Color(0xFF194C3F));
+      expect(MileafHue.mint.secondarySeries(light), const Color(0xFF045E42));
     });
 
-    testWidgets('hue 在深色只有一档（solid = strong）', (tester) async {
+    testWidgets('hue 在深色取深色档与深色系列副色', (tester) async {
       await pumpComponent(
         tester,
         const MileafShareRing(
@@ -158,8 +185,8 @@ void main() {
         brightness: Brightness.dark,
       );
       expect(_ringColors(tester), [
-        const Color(0xFFA0EDD0),
-        const Color(0xFF62B59D),
+        const Color(0xFF2BE3A0),
+        const Color(0xFF00A870),
         segments[2].color,
       ]);
     });
@@ -255,8 +282,8 @@ void main() {
         brightness: Brightness.dark,
       );
       expect(colors(tester), [
-        const Color(0xFFA0EDD0),
-        const Color(0xFF62B59D),
+        const Color(0xFF2BE3A0),
+        const Color(0xFF00A870),
         dark.seriesNeutral,
       ]);
     });
@@ -270,24 +297,24 @@ void main() {
         ),
         brightness: Brightness.dark,
       );
-      expect(colors(tester), [const Color(0xFF62B59D), dark.seriesNeutral]);
+      expect(colors(tester), [const Color(0xFF00A870), dark.seriesNeutral]);
     });
   });
 
   group('SocIntervalBar.hue', () {
-    testWidgets('hue 缺省：区间带取 accent、轨道仍 lineStrong', (tester) async {
+    testWidgets('hue 缺省：区间带取 accent、轨道取 segmentTrack', (tester) async {
       await pumpComponent(tester, const SocIntervalBar(start: 18, end: 82));
       final colors = _decorationColors(tester, SocIntervalBar);
-      expect(colors, [light.lineStrong, light.accent]);
+      expect(colors, [light.segmentTrack, light.accent]);
     });
 
-    testWidgets('hue = energy：区间带在轨道上使用有对比余量的 strong', (tester) async {
+    testWidgets('hue = energy：wash 背轨与 Mint 图形', (tester) async {
       await pumpComponent(
         tester,
         const SocIntervalBar(start: 18, end: 82, hue: MileafHue.mint),
       );
       final colors = _decorationColors(tester, SocIntervalBar);
-      expect(colors, [light.lineStrong, MileafHue.mint.strong(light)]);
+      expect(colors, [light.segmentTrack, MileafHue.mint.solid(light)]);
       expect(colors.last.a, 1.0, reason: '区间带填充不透明度保持现状');
     });
 
@@ -298,8 +325,8 @@ void main() {
         brightness: Brightness.dark,
       );
       expect(_decorationColors(tester, SocIntervalBar), [
-        dark.lineStrong,
-        const Color(0xFFA0EDD0),
+        dark.segmentTrack,
+        const Color(0xFF2BE3A0),
       ]);
     });
   });

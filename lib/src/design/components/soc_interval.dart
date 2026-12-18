@@ -35,11 +35,10 @@ class SocIntervalBar extends StatelessWidget {
   final String beginLabel;
   final String endLabel;
 
-  /// 区间带在叠色轨道上使用文字级色相；缺省仍
-  /// 走 `accent`，与改造前像素等价。填充不透明度与轨道中性色保持不变。
+  /// 普通面以 graphic 绘制区间，文字使用 strong。
   final MileafHue? hue;
 
-  static const double _trackHeight = 8;
+  static const double _trackHeight = MileafSpace.socBarHeight;
 
   /// The pair reads 「出发 76% / 到达 68%」 — journey order, `%` glued to the
   /// number so a label never wraps mid-value. (2026-11-01 用户裁定以此顺序为准，
@@ -60,6 +59,27 @@ class SocIntervalBar extends StatelessWidget {
     final low = known ? (start < end ? start : end) : 0;
     final high = known ? (start < end ? end : start) : 0;
     final large = MileafLayout.largeText(context);
+    final labelStyle = (large ? type.body : type.footnote).copyWith(
+      color: colors.textMuted,
+    );
+    final startValueStyle = (large ? type.body : type.footnote).copyWith(
+      color: colors.text,
+      fontWeight: MileafType.weightSemiBold,
+    );
+    final endValueStyle = (large ? type.body : type.footnote).copyWith(
+      color: hue?.strong(colors) ?? colors.accentStrong,
+      fontWeight: MileafType.weightSemiBold,
+    );
+    Widget endpoint(String label, num? level, TextStyle valueStyle) =>
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '$label ', style: labelStyle),
+              TextSpan(text: _value(level), style: valueStyle),
+            ],
+          ),
+          maxLines: 1,
+        );
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -68,6 +88,16 @@ class SocIntervalBar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Prism §5.6：端点读数在区间条上方，起点中性、终点取业务色。
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: MileafSpace.s8,
+            children: [
+              endpoint(beginLabel, start, startValueStyle),
+              endpoint(endLabel, end, endValueStyle),
+            ],
+          ),
+          const SizedBox(height: MileafSpace.s8),
           LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
@@ -77,21 +107,24 @@ class SocIntervalBar extends StatelessWidget {
                   vertical: compact ? 0 : MileafSpace.s8,
                 ),
                 decoration: BoxDecoration(
-                  color: colors.lineStrong,
-                  borderRadius: MileafRadius.xsAll,
+                  color: colors.segmentTrack,
+                  borderRadius: MileafRadius.fullAll,
                 ),
                 child: known
                     ? Stack(
                         children: [
                           Positioned(
                             left: width * (low / 100).clamp(0, 1),
-                            width: width * ((high - low) / 100).clamp(0, 1),
+                            width:
+                                width *
+                                ((high / 100).clamp(0, 1) -
+                                    (low / 100).clamp(0, 1)),
                             top: 0,
                             bottom: 0,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                color: hue?.strong(colors) ?? colors.accent,
-                                borderRadius: MileafRadius.xsAll,
+                                color: hue?.solid(colors) ?? colors.accent,
+                                borderRadius: MileafRadius.fullAll,
                               ),
                             ),
                           ),
@@ -100,26 +133,6 @@ class SocIntervalBar extends StatelessWidget {
                     : null,
               );
             },
-          ),
-          const SizedBox(height: MileafSpace.s4),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: MileafSpace.s16,
-            runSpacing: MileafSpace.s4,
-            children: [
-              Text(
-                '$beginLabel ${_value(start)}',
-                style: (large ? type.body : type.subheadline).copyWith(
-                  color: colors.textMuted,
-                ),
-              ),
-              Text(
-                '$endLabel ${_value(end)}',
-                style: (large ? type.body : type.subheadline).copyWith(
-                  color: colors.textMuted,
-                ),
-              ),
-            ],
           ),
         ],
       ),

@@ -7,7 +7,6 @@ import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
 import 'button.dart' show MileafControlMetrics;
-import 'glass_surface.dart';
 import 'icon_button.dart';
 
 /// R28 弹层样式。
@@ -49,7 +48,7 @@ Future<T?> showMileafSheet<T>({
                 : MileafMaterialMetrics.floatingSheetScrimLight,
           )
         : null,
-    // 表单使用实色；浮动选择器由框架绘制有界玻璃。
+    // V05：弹层统一中性实面，不向弹层扩展玻璃。
     backgroundColor: style == null
         ? null
         : style == MileafSheetStyle.floating
@@ -112,8 +111,8 @@ class MileafSheetFrame extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            // R25/R28：弹层标题 headline，左对齐。
-            style: context.type.headline,
+            // R25/R28 + Prism S05.5：弹层标题 title2，左对齐。
+            style: context.type.title2,
           ),
         ),
         if (onClose != null)
@@ -183,12 +182,19 @@ class MileafSheetFrame extends StatelessWidget {
               floating ? inset : 0,
             ),
             child: floating
-                ? MileafGlassSurface.control(
+                ? DecoratedBox(
                     key: const ValueKey('sheet-surface'),
-                    borderRadius: BorderRadius.circular(MileafRadius.sheet),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: content,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceRaised,
+                      borderRadius: BorderRadius.circular(MileafRadius.sheet),
+                      boxShadow: colors.sheetShadow,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(MileafRadius.sheet),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: content,
+                      ),
                     ),
                   )
                 : DecoratedBox(

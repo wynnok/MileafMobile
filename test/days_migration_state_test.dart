@@ -156,12 +156,12 @@ void main() {
       expect(find.text('数据截至 14:02'), findsNothing);
     });
 
-    testWidgets('neutral 不产生彩色（图标与正文同为 textSecondary）', (tester) async {
+    testWidgets('neutral 图标保持中性、正文使用 text', (tester) async {
       await pumpComponent(tester, const InlineBanner(message: '扩展能力暂未确认'));
       final icon = tester.widget<MileafIcon>(find.byType(MileafIcon));
       expect(icon.color, dark.textSecondary);
       final text = tester.widget<Text>(find.text('扩展能力暂未确认'));
-      expect(text.style?.color, dark.textSecondary);
+      expect(text.style?.color, dark.text);
     });
 
     testWidgets('受限四档映射到固定语义色（转发 DM01 解析器）', (tester) async {

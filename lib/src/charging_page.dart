@@ -1139,15 +1139,45 @@ class _ChargingPageState extends State<ChargingPage>
     load();
   }
 
-  /// P03 账目卡：已记录费用（metricLg）+ 覆盖句 + 币种注。三格（充入电量 /
-  /// 充入均价 / 充电时长）按 §6 退让阶梯第 4 步移到每日充电图之后（见
-  /// [_accountCellsCard]）；充入均价的口径限定语随格就近出现（CP08）。
+  /// 查找缺费是只读操作，与单笔补录资格分开。
+  Widget _missingAction(int count, {required bool solid}) {
+    final label = cost_copy.missingCostsCount(count);
+    return Semantics(
+      key: const ValueKey('charging-missing-costs'),
+      container: true,
+      button: true,
+      label: cost_copy.missingCostsAction(count),
+      excludeSemantics: true,
+      onTap: _openMissingCosts,
+      child: solid
+          ? MileafFocusPill.action(
+              label: label,
+              icon: MileafIconName.wallet,
+              onPressed: _openMissingCosts,
+            )
+          : TextButton.icon(
+              onPressed: _openMissingCosts,
+              icon: MileafIcon(
+                MileafIconName.wallet,
+                size: MileafIconMetrics.inline,
+                color: context.colors.accentStrong,
+              ),
+              label: Text(label),
+            ),
+    );
+  }
+
   Widget _accountCard(expanded.ChargingStats stats) {
     final total = stats.totals;
     final range = StatisticsWindow(from, to, 'day')
         .capped(stats.query.from, stats.query.to)
         .range(workspace.calendar!, workspace.session.now());
     final missing = total.cost == null || total.costKnownSessions == 0;
+    final costHue = MileafDataDomain.cost.hue;
+    final count = _missingCosts;
+    final energy = total.energyKnownSessions == 0
+        ? '—'
+        : '${decimal(total.energyAddedKwh)} kWh';
     return Padding(
       padding: EdgeInsets.fromLTRB(
         MileafLayout.pageInset(context),
@@ -1156,54 +1186,80 @@ class _ChargingPageState extends State<ChargingPage>
         0,
       ),
       child: MileafModuleCard.focused(
-        hue: missing ? null : MileafDataDomain.cost.hue,
-        // §6 阶梯第 2 步：焦点卡内边 16 → 12。
-        padding: const EdgeInsets.all(MileafSpace.cardInset),
+        hue: missing ? null : costHue,
+        padding: const EdgeInsets.all(MileafSpace.cardPad),
         child: Builder(
           builder: (context) {
-            final type = context.type;
             final colors = context.colors;
+            final type = context.type;
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                MileafPeriodHeader(label: terms.recordedCost, range: range),
-                const SizedBox(height: MileafSpace.s4),
-                // S06：0 元是真实 0，只有「无费用记录」才显示 —。
-                MileafNumber(
-                  value: missing
-                      ? null
-                      : widget.currency.amountValue(total.cost),
-                  color: missing ? null : MileafDataDomain.cost.strong(colors),
-                  scale: MetricValueScale.metricLg,
-                ),
-                const SizedBox(height: MileafSpace.s4),
-                Text(
-                  // CP02 覆盖句式：9 次中 8 次有费用，对应充入 214 kWh。
-                  '${total.sessions} 次中 ${total.costKnownSessions} 次有费用，'
-                  '对应充入 ${decimal(total.costKnownEnergyKwh)} kWh',
-                  style: type.subheadline.copyWith(color: colors.textSecondary),
-                ),
-                if (widget.currency.amountNote case final note?) ...[
-                  const SizedBox(height: MileafSpace.s4),
-                  Text(
-                    note,
-                    style: type.footnote.copyWith(color: colors.textMuted),
+                MileafPeriodHeader(
+                  label: terms.recordedCost,
+                  range: range,
+                  leading: MileafIcon(
+                    MileafIconName.wallet,
+                    size: MileafIconMetrics.cardIcon,
+                    color: colors.textMuted,
                   ),
-                ],
-                if (_missingCosts case final count?) ...[
-                  const SizedBox(height: MileafSpace.s8),
-                  MileafDataRow(
-                    key: const ValueKey('charging-missing-costs'),
-                    // 行首钱包是「费用」这个数据身份（icons.dart 语义表），
-                    // 也是全站费用补录入口的字形（visual-hierarchy.md:95）；
-                    // 这里只用于进入缺费列表，不承载提交动作。
-                    icon: MileafActionIcon.addCost,
-                    title: cost_copy.missingCostsCount(count),
-                    semanticLabel: cost_copy.missingCostsAction(count),
-                    showChevron: true,
-                    onTap: _openMissingCosts,
-                  ),
-                ],
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: MileafSpace.s8,
+                  runSpacing: MileafSpace.s4,
+                  children: [
+                    MetricBlock(
+                      value: missing
+                          ? null
+                          : widget.currency.amountValue(total.cost),
+                      note: widget.currency.amountNote,
+                      scale: MetricValueScale.display,
+                      semanticLabel: missing
+                          ? cost_copy.missingCostsTitle
+                          : '${terms.recordedCost} ${widget.currency.amountValue(total.cost)} ${widget.currency.amountNote ?? ''}'
+                                .trim(),
+                    ),
+                    Text(
+                      '${total.sessions} 次中 ${total.costKnownSessions} 次有费用',
+                      style: type.footnote.copyWith(color: colors.textMuted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                Container(height: MileafStroke.painted, color: colors.line),
+                SizedBox(
+                  height: count == null ? MileafSpace.s12 : MileafSpace.s4,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: MileafSpace.s8,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '已充入 ',
+                            style: type.footnote.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          TextSpan(
+                            text: energy,
+                            style: type.subheadline.copyWith(
+                              color: colors.text,
+                              fontWeight: MileafType.weightSemiBold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (count != null) _missingAction(count, solid: !missing),
+                  ],
+                ),
               ],
             );
           },
@@ -1212,8 +1268,7 @@ class _ChargingPageState extends State<ChargingPage>
     );
   }
 
-  /// §6 阶梯第 4 步：账目三格（充入电量 / 充入均价 / 充电时长，R21.5 只用
-  /// metricSm）放在每日充电图之后，保住「无进行中时第一条记录完整」的首屏预算。
+  /// 账目三格保留在最近充电之后，覆盖与均价说明使用整行宽度。
   Widget _accountCellsCard(expanded.ChargingStats stats) {
     final total = stats.totals;
     final energyMissing = total.energyKnownSessions == 0;
@@ -1225,37 +1280,35 @@ class _ChargingPageState extends State<ChargingPage>
         ? '${total.sessions} 次中 ${total.energyKnownSessions} 次有记录'
         : null;
     final cells = [
-      MetricBlock(
+      MetricColumn(
         label: terms.chargedEnergy,
         value: energy,
         unit: energyMissing ? null : 'kWh',
-        scale: MetricValueScale.metricSm,
-        note: energyNote,
         hue: MileafDataDomain.energy.hue,
         semanticLabel: energyMissing
             ? '${terms.chargedEnergy}未知'
             : '${terms.chargedEnergy} ${decimal(total.energyAddedKwh)} 千瓦时',
       ),
-      MetricBlock(
+      MetricColumn(
         label: terms.averagePrice,
         value: unitCost == null ? null : decimal(unitCost),
-        unit: unitCost == null ? null : '${widget.currency.symbol}/kWh',
-        scale: MetricValueScale.metricSm,
+        unit: unitCost == null || widget.currency.code == null
+            ? null
+            : '${widget.currency.symbol}/kWh',
+        note: unitCost == null ? null : widget.currency.amountNote,
         // CL01：充入均价属 cost 域（单价/均价），与账目卡的费用读数同色。
         hue: MileafDataDomain.cost.hue,
-        note: '按充入电池的电量计，仅含有费用的充电',
         semanticLabel: unitCost == null
             ? '${terms.averagePrice}未知'
-            : '${terms.averagePrice} ${decimal(unitCost)}，按充入电池的电量计',
+            : '${terms.averagePrice} ${decimal(unitCost)} ${widget.currency.symbol}/kWh',
       ),
-      MetricBlock(
+      MetricColumn(
         label: '充电时长',
         // CL01：时长属 dwell 域（与停放/记录时长同一色相）。
         hue: MileafDataDomain.dwell.hue,
         value: durationMissing
             ? null
             : copy.duration(Duration(minutes: total.durationMinTotal.round())),
-        scale: MetricValueScale.metricSm,
         semanticLabel: durationMissing
             ? '充电时长未知'
             : '充电时长 ${copy.duration(Duration(minutes: total.durationMinTotal.round()))}',
@@ -1269,45 +1322,63 @@ class _ChargingPageState extends State<ChargingPage>
         0,
       ),
       child: MileafModuleCard(
-        // CL01/CL02：充入电量与充入均价两格都属于补能口径，卡背板取 energy
-        // tint；格内读数各自按域取文字级色。
-        hue: MileafDataDomain.energy.hue,
-        padding: const EdgeInsets.all(MileafSpace.cardInset),
-        child: MileafLayout.largeText(context)
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final cell in cells) ...[
-                    cell,
-                    const SizedBox(height: MileafSpace.s12),
-                  ],
-                ],
-              )
-            : // R21.5：三列网格只用 metricSm；放不下时网格先两列再单列。
-              MetricGrid(columns: 3, spacing: MileafSpace.s12, children: cells),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _chargingMetrics(cells),
+            const SizedBox(height: MileafSpace.s8),
+            for (final note in [
+              if (energyNote != null) '${terms.chargedEnergy} $energyNote',
+              '${terms.averagePrice}按充入电池的电量计，仅含有费用的充电',
+            ])
+              Text(
+                note,
+                style: context.type.footnote.copyWith(
+                  color: context.colors.textMuted,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  /// P03 每日充电卡：分段（电量/费用/均价/次数）+ 紧凑读数行 + 88 高的图（R29）。
+  /// 每日充电卡沿用根页自适应图高。
   Widget _trendCard(expanded.ChargingStats stats) {
     final active = stats.buckets.any((bucket) => bucket.sessions > 0);
     final values = stats.buckets.map(_trendValue).toList(growable: false);
     final hue = active && values.any((value) => value != null)
         ? _trendHue
         : null;
+    final range = StatisticsWindow(
+      from,
+      to,
+      'day',
+    ).range(workspace.calendar!, workspace.session.now());
     return Padding(
       padding: EdgeInsets.fromLTRB(
         MileafLayout.pageInset(context),
-        MileafSpace.s8,
+        MileafSpace.s12,
         MileafLayout.pageInset(context),
         0,
       ),
       child: MileafModuleCard(
-        // §6 阶梯第 2 步：卡内边 16 → 12。
-        hue: hue,
-        padding: const EdgeInsets.all(MileafSpace.cardInset),
-        child: _trend(stats, values: values, active: active, hue: hue),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Prism S05.6：卡头 = 图标底座 + 名称 + 右端区间，图内不再重复标题。
+            MileafPeriodHeader(
+              label: '每日充电',
+              range: range,
+              leading: const MileafIconBadge(
+                MileafIconName.bolt,
+                hue: MileafHue.mint,
+              ),
+            ),
+            const SizedBox(height: MileafSpace.s12),
+            _trend(stats, values: values, active: active, hue: hue),
+          ],
+        ),
       ),
     );
   }
@@ -1336,17 +1407,10 @@ class _ChargingPageState extends State<ChargingPage>
     if (!active) {
       final colors = context.colors;
       final type = context.type;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('每日充电', style: type.headline.copyWith(color: colors.text)),
-          const SizedBox(height: MileafSpace.s8),
-          Text(
-            // CP07 空：这段时间没有充电（与方式的首次空「还没有充电记录」区分）。
-            messages.emptyMessage('充电'),
-            style: type.body.copyWith(color: colors.textSecondary),
-          ),
-        ],
+      return Text(
+        // CP07 空：这段时间没有充电（与方式的首次空「还没有充电记录」区分）。
+        messages.emptyMessage('充电'),
+        style: type.body.copyWith(color: colors.textSecondary),
       );
     }
     final entries = [
@@ -1385,6 +1449,7 @@ class _ChargingPageState extends State<ChargingPage>
     return StemChart(
       title: '每日充电',
       unit: metric.$2,
+      showHeading: false,
       hue: hue,
       times: times,
       values: values,
@@ -1392,7 +1457,9 @@ class _ChargingPageState extends State<ChargingPage>
       plotKey: const Key('charging-briefing-chart'),
       selectedIndex: selected,
       onSelected: (index) => setState(() => chartDayAt = times[index]),
-      height: MileafSpace.rhythmHeight,
+      height: MileafLayout.rootChartHeight(context),
+      // Prism S10：每日充电量是累计柱，不用细茎图形。
+      style: ChartSeriesStyle.bars,
       // R29 紧凑读数行：一行内日期、数值与行尾下钻；朗读句用 DF1 日期。
       compactReadout: true,
       readout: (index) {
@@ -1413,8 +1480,18 @@ class _ChargingPageState extends State<ChargingPage>
         };
         return '$day，$value';
       },
-      onActivateSelected: day == null ? null : () => showDay(day),
-      activationLabel: '查看这一天的充电',
+      // 下钻留在图下方的行尾：读数行只放日期、数值与步进，避免长短语挤占。
+      trailing: day == null
+          ? null
+          : TextButton(
+              onPressed: () => showDay(day),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, MileafSpace.touch),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('查看这一天的充电'),
+            ),
       headerTrailing: ChipRow(
         equalWidth: true,
         children: [
@@ -1453,12 +1530,6 @@ class _ChargingPageState extends State<ChargingPage>
           const SizedBox(height: MileafSpace.s8),
           MileafModuleCard(
             hue: MileafDataDomain.energy.hue,
-            padding: const EdgeInsets.fromLTRB(
-              MileafSpace.s8,
-              MileafSpace.s12,
-              MileafSpace.s8,
-              MileafSpace.s12,
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1557,6 +1628,10 @@ class _ChargingPageState extends State<ChargingPage>
     final columns = [
       for (final category in categories) _categoryColumn(category),
     ];
+    if (MediaQuery.sizeOf(context).width < MileafBreakpoints.wide &&
+        columns.length > 1) {
+      return MetricGrid(children: columns);
+    }
     if (MileafLayout.largeText(context) || columns.length == 1) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1796,12 +1871,18 @@ class _ChargingPageState extends State<ChargingPage>
     }
   }
 
-  Widget _periodRow() {
-    final zone = workspace.calendar!;
+  /// 期间区间：与卡片头共用同一来源，避免出现「页面一行区间 + 卡片头无区间」
+  /// 两套写法（Prism S05.4：区间固定放在焦点卡头右侧）。
+  PeriodRange? get _periodRange {
     final window =
         (missingOnly ? _missingWindow : null) ??
         StatisticsWindow(from, to, 'day');
-    final range = window.range(zone, workspace.session.now());
+    return window.range(workspace.calendar!, workspace.session.now());
+  }
+
+  Widget _periodRow() {
+    final zone = workspace.calendar!;
+    final range = _periodRange;
     if (chartBasis != null && range != null) {
       final label = records.recordPeriod(
         widget.initialEntry!.sourceMetric,
@@ -1828,11 +1909,13 @@ class _ChargingPageState extends State<ChargingPage>
           trailing: MileafIconButton(
             icon: MileafIconName.refresh,
             tooltip: '刷新充电',
-            fill: MileafIconButtonFill.track,
+            fill: MileafIconButtonFill.surface,
             onPressed: loading ? null : refreshAll,
           ),
         ),
-        if (range != null && (expandedStats == null || recordsOnly)) ...[
+        // 汇总卡存在时区间由卡头承担；只有「全部记录」列表没有卡片才留在
+        // 期间行下方。
+        if (range != null && recordsOnly) ...[
           const SizedBox(height: MileafSpace.s8),
           Text(
             range.text,
@@ -1853,13 +1936,18 @@ class _ChargingPageState extends State<ChargingPage>
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: MileafSpace.s12),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            MileafIcon(
-              MileafIconName.bolt,
-              size: MileafIconMetrics.inline,
-              color: MileafDataDomain.energy.strong(colors),
+            MileafOptics.onFirstLine(
+              context,
+              style: type.headline,
+              height: MileafSpace.iconBase,
+              child: MileafIconBadge(
+                MileafIconName.bolt,
+                hue: MileafDataDomain.energy.hue,
+              ),
             ),
-            const SizedBox(width: MileafSpace.s8),
+            const SizedBox(width: MileafSpace.s12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1881,10 +1969,16 @@ class _ChargingPageState extends State<ChargingPage>
                 ],
               ),
             ),
-            MileafIcon(
-              MileafIconName.chevron,
-              size: MileafIconMetrics.inline,
-              color: colors.textFaint,
+            const SizedBox(width: MileafSpace.s8),
+            MileafOptics.onFirstLine(
+              context,
+              style: type.headline,
+              height: MileafIconMetrics.inline,
+              child: MileafIcon(
+                MileafIconName.chevron,
+                size: MileafIconMetrics.inline,
+                color: colors.textMuted,
+              ),
             ),
           ],
         ),
@@ -1892,38 +1986,59 @@ class _ChargingPageState extends State<ChargingPage>
     );
   }
 
-  Widget _legacySummary(BuildContext context, legacy.ChargingStats stats) {
+  Widget _legacySummary(
+    BuildContext context,
+    legacy.ChargingStats stats,
+    PeriodRange? range,
+  ) {
     final type = context.type;
     final colors = context.colors;
     final cost = stats.totals.cost;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text.rich(
-          // 0.1/0.2 合约没有费用覆盖计数，无法区分「未知」与「0 元」。
-          TextSpan(
-            text: '${terms.recordedCost} ',
-            children: [
-              TextSpan(
-                text: widget.currency.amountValue(cost),
-                style: cost == null
-                    ? null
-                    : TextStyle(color: MileafDataDomain.cost.strong(colors)),
-              ),
-            ],
+        // 旧合约只展示当前期间，不推算覆盖次数。
+        MileafPeriodHeader(
+          label: terms.recordedCost,
+          range: range,
+          leading: MileafIcon(
+            MileafIconName.wallet,
+            size: MileafIconMetrics.cardIcon,
+            color: colors.textMuted,
           ),
-          style: type.headline.copyWith(color: colors.text),
         ),
-        if (widget.currency.amountNote case final note?)
-          Text(note, style: type.footnote.copyWith(color: colors.textFaint)),
-        const SizedBox(height: MileafSpace.s4),
-        Text(
-          '充入电量 ${number(stats.totals.energyAddedKwh, 'kWh')}，'
-          '已完成 ${stats.totals.sessions} 次',
-          style: type.body.copyWith(color: colors.textMuted),
+        const SizedBox(height: MileafSpace.s12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: MetricBlock(
+            value: cost == null ? null : widget.currency.amountValue(cost),
+            note: widget.currency.amountNote,
+            scale: MetricValueScale.display,
+            semanticLabel:
+                '${terms.recordedCost} ${widget.currency.amountValue(cost)}',
+          ),
         ),
-        const SizedBox(height: MileafSpace.s4),
+        const SizedBox(height: MileafSpace.s12),
+        Container(height: MileafStroke.painted, color: colors.line),
+        const SizedBox(height: MileafSpace.s12),
+        MetricStrip(
+          children: [
+            MetricColumn(
+              label: terms.chargedEnergy,
+              value: decimal(stats.totals.energyAddedKwh),
+              unit: 'kWh',
+              hue: MileafDataDomain.energy.hue,
+            ),
+            MetricColumn(
+              label: '已完成',
+              value: '${stats.totals.sessions}',
+              unit: '次',
+            ),
+          ],
+        ),
+        const SizedBox(height: MileafSpace.s12),
         Text(
+          // 0.1/0.2 合约没有费用覆盖计数，无法区分「未知」与「0 元」。
           '当前服务未提供费用覆盖和充入均价。',
           style: type.footnote.copyWith(color: colors.textFaint),
         ),
@@ -1976,60 +2091,68 @@ class _ChargingPageState extends State<ChargingPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // CL12/CL13：地点行的身份图标是 energy 域的 mapPin（16，行内），
-                  // 与记录行的 bolt 同一族、同一间距。
-                  MileafIcon(
-                    MileafIconName.mapPin,
-                    size: MileafIconMetrics.inline,
-                    color: MileafDataDomain.energy.strong(colors),
+                  // Prism S05.3：地点行与记录行同一语法——32 徽章 + 12 间距，
+                  // 徽章中心与地点首行对齐（行盒度量，不写死 s4）。
+                  MileafOptics.onFirstLine(
+                    context,
+                    style: type.headline,
+                    height: MileafSpace.iconBase,
+                    child: MileafIconBadge(
+                      MileafIconName.mapPin,
+                      hue: MileafDataDomain.energy.hue,
+                    ),
                   ),
-                  const SizedBox(width: MileafSpace.s8),
+                  const SizedBox(width: MileafSpace.s12),
                   Expanded(
                     child: Text(
                       name,
                       maxLines: large ? null : 2,
                       overflow: large ? null : TextOverflow.ellipsis,
-                      // R22：记录类行标题用 headline。
                       style: type.headline,
                     ),
                   ),
-                  const SizedBox(width: MileafSpace.s8),
-                  MileafIcon(
-                    MileafIconName.chevron,
-                    size: MileafIconMetrics.inline,
-                    color: colors.textFaint,
+                  const SizedBox(width: MileafSpace.s4),
+                  MileafOptics.onFirstLine(
+                    context,
+                    style: type.headline,
+                    height: MileafIconMetrics.inline,
+                    child: MileafIcon(
+                      MileafIconName.chevron,
+                      size: MileafIconMetrics.inline,
+                      color: colors.textMuted,
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: MileafSpace.s8),
-              Text(
-                coverage,
-                style: type.footnote.copyWith(color: colors.textSecondary),
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: MileafSpace.iconBase + MileafSpace.s12,
+                ),
+                child: Text(
+                  coverage,
+                  style: type.footnote.copyWith(color: colors.textSecondary),
+                ),
               ),
               const SizedBox(height: MileafSpace.s12),
-              // R21.5（apple-polish §R21 第 5 条）：两列网格可用 metricMd——
-              // 地点行的两格是这一行的主值，与账目卡同档。
-              MetricGrid(
-                spacing: MileafSpace.s8,
+              // Prism S05.7：两列读数与记录行三列同一语法（19/600 + 13 标签）。
+              MetricStrip(
                 children: [
-                  MetricBlock(
+                  MetricColumn(
                     label: '充入',
                     value: energyMissing ? null : decimal(place.energyAddedKwh),
                     unit: energyMissing ? null : 'kWh',
                     note: energyMissing ? '充入电量缺失' : null,
-                    scale: MetricValueScale.metricMd,
                     hue: MileafDataDomain.energy.hue,
                     semanticLabel: energyMissing ? '充入，充入电量缺失' : null,
                   ),
-                  MetricBlock(
-                    label: '充入均价',
+                  MetricColumn(
+                    label: terms.averagePrice,
                     value: unitCost == null ? null : decimal(unitCost),
                     unit: unit,
-                    note: unitCost != null && widget.currency.code == null
-                        ? '币种未记录'
-                        : null,
-                    scale: MetricValueScale.metricMd,
+                    note: unitCost == null ? null : widget.currency.amountNote,
                     // CL01：充入均价属 cost 域。
                     hue: MileafDataDomain.cost.hue,
                     semanticLabel: spokenPrice,
@@ -2043,61 +2166,159 @@ class _ChargingPageState extends State<ChargingPage>
     );
   }
 
+  // 三等分容不下完整时长、金额或单位时，末格独占下一行。
+  Widget _chargingMetrics(List<MetricColumn> cells) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = MileafSpace.s8;
+      final type = context.type;
+      final scaler = MediaQuery.textScalerOf(context);
+      final widths = <double>[];
+      for (final cell in cells) {
+        final painter = TextPainter(
+          text: TextSpan(
+            children: [
+              TextSpan(text: cell.label, style: type.footnote),
+              TextSpan(
+                text: '\n${cell.value ?? '—'}',
+                style: cell.value == null ? type.metricMd : type.metricSm,
+              ),
+              if (cell.unit != null)
+                TextSpan(text: ' ${cell.unit}', style: type.caption),
+              if (cell.note != null)
+                TextSpan(text: '\n${cell.note}', style: type.caption),
+            ],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout();
+        widths.add(painter.width.ceilToDouble());
+        painter.dispose();
+      }
+      if (widths.any((width) => width > box.maxWidth)) {
+        return MetricGrid(
+          columns: 1,
+          children: [
+            for (final (i, cell) in cells.indexed)
+              if (widths[i] > box.maxWidth)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: widths[i], child: cell),
+                )
+              else
+                cell,
+          ],
+        );
+      }
+      final third = (box.maxWidth - 4 * gap - 2 * MileafStroke.painted) / 3;
+      if (MileafLayout.largeText(context) ||
+          (MediaQuery.sizeOf(context).width >= MileafBreakpoints.wide &&
+              widths.every((width) => width <= third))) {
+        return MetricStrip(spacing: gap, children: cells);
+      }
+      final half = (box.maxWidth - 2 * gap - MileafStroke.painted) / 2;
+      if (widths.take(2).any((width) => width > half)) {
+        return MetricGrid(columns: 1, children: cells);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MetricStrip(spacing: gap, children: cells.take(2).toList()),
+          const SizedBox(height: MileafSpace.s12),
+          cells.last,
+        ],
+      );
+    },
+  );
+
   Widget _recordRow(dto.ChargingSession value) {
     final colors = context.colors;
     final type = context.type;
     final local = workspace.calendar!.local(value.startedAt);
     // CP10：未知类型用独立人话小标签，不再写「充电类型未知」。
-    final kind = value.isDc == null ? '类型未知' : (value.isDc! ? 'DC' : 'AC');
+    final (kind, methodHue) = switch (value.isDc) {
+      true => ('DC', MileafHue.mint),
+      false => ('AC', MileafHue.teal),
+      null => ('类型未知', null),
+    };
+    final place = value.location.displayName?.trim();
+    final name = place == null || place.isEmpty ? '未知地点' : place;
     final note = widget.currency.amountNote;
-    final cost = widget.currency.amountValue(value.cost);
+    final cost = value.cost == null
+        ? '未记录'
+        : widget.currency.amountValue(value.cost);
+    final endedLocal = value.endedAt == null
+        ? null
+        : workspace.calendar!.local(value.endedAt!);
+    final day = copy.formatDay(local, _today);
+    // Prism S05.7：日期 + 起止时刻 + 时长；跨天时 formatTimeRange 自带两端日期。
+    final span = endedLocal == null
+        ? copy.formatDayTime(local, _today)
+        : copy.formatDay(endedLocal, _today) == day
+        ? '$day ${copy.formatTimeRange(local, endedLocal, today: _today)}'
+        : copy.formatTimeRange(local, endedLocal, today: _today);
     return InkWell(
       key: ValueKey('charge-${value.id}'),
       onTap: () => widget.onRecord?.call('charge', value.id),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: MileafSpace.s12),
+        padding: const EdgeInsets.all(MileafSpace.cardPad),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // CL12/CL13：记录行的身份图标是 energy 域的 bolt（16，行内），
-                // 取 strong 以便与标题同一光学重量；间距恒为 s8。
-                MileafIcon(
-                  MileafIconName.bolt,
-                  size: MileafIconMetrics.inline,
-                  color: MileafDataDomain.energy.strong(colors),
-                ),
+                if (methodHue == null)
+                  SizedBox.square(
+                    dimension: MileafSpace.iconBase,
+                    child: Center(
+                      child: MileafIcon(
+                        MileafIconName.bolt,
+                        size: MileafIconMetrics.cardIcon,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  )
+                else
+                  MileafIconBadge(MileafIconName.bolt, hue: methodHue),
                 const SizedBox(width: MileafSpace.s8),
                 Expanded(
-                  child: Text(
-                    value.location.displayName?.trim().isNotEmpty == true
-                        ? value.location.displayName!
-                        : '未知地点',
-                    maxLines: MileafLayout.largeText(context) ? null : 2,
-                    overflow: MileafLayout.largeText(context)
-                        ? null
-                        : TextOverflow.ellipsis,
-                    // R22：记录类行标题用 headline（bodyStrong 别名同值）。
-                    style: type.headline,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: MileafSpace.s8,
+                    runSpacing: MileafSpace.s4,
+                    children: [
+                      Text(name, style: type.headline),
+                      Wrap(
+                        spacing: MileafSpace.s4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (value.isActive)
+                            const StatusChip(label: '进行中', compact: true),
+                          StatusChip(
+                            label: kind,
+                            compact: true,
+                            hue: methodHue,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                // R31：进行中用小胶囊标签；AC/DC 是独立小标签（CP09）。
-                if (value.isActive) ...[
-                  const SizedBox(width: MileafSpace.s8),
-                  const MileafRunningPill(),
-                ],
                 const SizedBox(width: MileafSpace.s8),
-                StatusChip(label: kind),
+                MileafIcon(
+                  MileafIconName.chevron,
+                  size: MileafIconMetrics.inline,
+                  color: colors.textMuted,
+                ),
               ],
             ),
-            const SizedBox(height: MileafSpace.inline2),
-            // CP04：3月29日 07:10，34 分钟（DF5 + CP03 时长）。
+            const SizedBox(height: MileafSpace.s8),
+            // Prism S05.7：3月29日 16:35–17:09  34 分钟。
             Text(
-              '${copy.formatDayTime(local, _today)}，${value.durationMin == null ? '—' : copy.duration(Duration(minutes: value.durationMin!.round()))}',
+              '$span  ${value.durationMin == null ? '—' : copy.duration(Duration(minutes: value.durationMin!.round()))}',
               style: type.footnote.copyWith(color: colors.textSecondary),
             ),
+            const SizedBox(height: MileafSpace.s12),
             SocIntervalBar(
               start: value.startSoc,
               end: value.endSoc,
@@ -2109,39 +2330,32 @@ class _ChargingPageState extends State<ChargingPage>
               endLabel: '结束',
             ),
             const SizedBox(height: MileafSpace.s12),
-            // R01/R21.5：结果读值改为固定三格网格——标签在上、数值（metricSm，
-            // 与详情三格同角色）同基线成列，阅读顺序固定（充入 → 电网用电 →
-            // 费用），不再靠 Wrap 流式换行打乱层级；费用格带币种口径旁注。
-            MetricGrid(
-              spacing: MileafSpace.s8,
-              children: [
-                MetricBlock(
-                  label: '充入',
-                  value: value.energyAddedKwh == null
-                      ? null
-                      : decimal(value.energyAddedKwh!),
-                  unit: value.energyAddedKwh == null ? null : 'kWh',
-                  scale: MetricValueScale.metricSm,
-                  hue: MileafDataDomain.energy.hue,
-                ),
-                MetricBlock(
-                  label: '电网用电',
-                  value: value.energyUsedKwh == null
-                      ? null
-                      : decimal(value.energyUsedKwh!),
-                  unit: value.energyUsedKwh == null ? null : 'kWh',
-                  scale: MetricValueScale.metricSm,
-                ),
-                MetricBlock(
-                  label: '费用',
-                  value: cost,
-                  note: note,
-                  scale: MetricValueScale.metricSm,
-                  hue: value.cost == null ? null : MileafDataDomain.cost.hue,
-                  semanticLabel: '费用 $cost${note == null ? '' : '，$note'}',
-                ),
-              ],
-            ),
+            // Prism S05.7：结果读值三列等分、列间发丝线；充入取 energy、
+            // 电网用电取正文色、费用取 cost 语义色。
+            _chargingMetrics([
+              MetricColumn(
+                label: '充入',
+                value: value.energyAddedKwh == null
+                    ? null
+                    : decimal(value.energyAddedKwh!),
+                unit: value.energyAddedKwh == null ? null : 'kWh',
+                hue: MileafDataDomain.energy.hue,
+              ),
+              MetricColumn(
+                label: '电网用电',
+                value: value.energyUsedKwh == null
+                    ? null
+                    : decimal(value.energyUsedKwh!),
+                unit: value.energyUsedKwh == null ? null : 'kWh',
+              ),
+              MetricColumn(
+                label: '费用',
+                value: cost,
+                note: note,
+                hue: value.cost == null ? null : MileafDataDomain.cost.hue,
+                semanticLabel: '费用 $cost${note == null ? '' : '，$note'}',
+              ),
+            ]),
             if (costSupported &&
                 canFillChargingCost(
                   cost: value.cost,
@@ -2153,10 +2367,9 @@ class _ChargingPageState extends State<ChargingPage>
               const SizedBox(height: MileafSpace.s8),
               // P03：补录是独立小胶囊，点按不触发行导航（S06/S07 沿旧）。
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: Alignment.centerRight,
                 child: ChargingCostAction(
-                  identityLabel:
-                      '${value.location.displayName ?? '未知地点'} $local 充电 #${value.id}',
+                  identityLabel: '$name $local 充电 #${value.id}',
                   onPressed: () async {
                     if (costSheetOpen) return;
                     // The sheet is this ledger's own fee context: the
@@ -2185,20 +2398,14 @@ class _ChargingPageState extends State<ChargingPage>
     );
   }
 
-  /// R24：记录行走分组卡，行间一物理像素分隔线，末行无线（与行程页同一
-  /// 语法）；行内横向内边统一 16（apple-polish R24「两条起始线」），分隔线
-  /// 从文字起始处到卡片右缘。
-  Widget _recordCard(List<dto.ChargingSession> rows) => MileafGroupCard(
-    hue: MileafDataDomain.energy.hue,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, value) in rows.indexed) ...[
-          if (index > 0) _hairline(),
-          _cardRow(_recordRow(value)),
-        ],
+  Widget _recordCard(List<dto.ChargingSession> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, value) in rows.indexed) ...[
+        if (index > 0) const SizedBox(height: MileafSpace.s12),
+        MileafGroupCard(child: _recordRow(value)),
       ],
-    ),
+    ],
   );
 
   /// 卡内行共享的横向内边（页面边距 + 16，R24「两条起始线」）。
@@ -2243,14 +2450,15 @@ class _ChargingPageState extends State<ChargingPage>
       );
     }
     return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.s4),
+      padding: EdgeInsets.only(
+        top: expandedAvailable && !recordsOnly
+            ? MileafSpace.s4
+            : MileafSpace.s12,
+      ),
       child: _recordCard(items),
     );
   }
 
-  /// P03：最近充电是固定的一段——区块标题（尾部「查看全部」）+ 记录行；
-  /// 没有记录时标题与入口仍在，空态由记录区自己说明，用户依然能进全部记录去
-  /// 搜索与筛选。
   /// P03：最近充电是固定的一段——区块标题（尾部「查看全部」）+ 分组卡；
   /// 没有记录时标题与入口仍在，空态由记录区自己说明，用户依然能进全部记录去
   /// 搜索与筛选。
@@ -2259,7 +2467,7 @@ class _ChargingPageState extends State<ChargingPage>
     return Padding(
       padding: EdgeInsets.fromLTRB(
         MileafLayout.pageInset(context),
-        MileafSpace.s16,
+        MileafSpace.s12,
         MileafLayout.pageInset(context),
         0,
       ),
@@ -2290,7 +2498,8 @@ class _ChargingPageState extends State<ChargingPage>
         note:
             '按${expandedAvailable && chartBasis != 'started_at' ? '结束' : '开始'}时间归期。'
             '构成环只含 AC / DC 已知分类能量，类型未知的能量单列显示，不并入任何一类。'
-            '充电时长按分类累计，不等于等待时间。',
+            '充电时长按分类累计，不等于等待时间。'
+            '${expandedAvailable ? '' : '— 表示数据缺失；进行中指标不代表最终结果。'}',
       ),
       MileafDataNoteGroup(
         category: DataNoteCategory.time,
@@ -2300,6 +2509,8 @@ class _ChargingPageState extends State<ChargingPage>
         category: DataNoteCategory.source,
         note: [
           '来源：当前站点的充电记录与服务端统计。',
+          if (capabilityChecked && !expandedAvailable)
+            '${messages.unsupportedMessage('扩展充电数据')}，显示已有记录。',
           if (statsCheckedAt != null)
             '统计生成于 ${copy.formatPrecise(workspace.calendar!.local(statsCheckedAt!))}',
           if (locationsCheckedAt != null && locations.isNotEmpty)
@@ -2326,6 +2537,7 @@ class _ChargingPageState extends State<ChargingPage>
         child: NotificationListener<ScrollNotification>(
           onNotification: (event) {
             if (event is ScrollUpdateNotification &&
+                event.metrics.axis == Axis.vertical &&
                 event.dragDetails != null &&
                 (event.scrollDelta ?? 0) > 0 &&
                 event.metrics.extentAfter < 120 &&
@@ -2428,32 +2640,14 @@ class _ChargingPageState extends State<ChargingPage>
                           ],
                         ),
                       ),
-                    if (!expandedAvailable)
-                      Padding(
-                        padding: const EdgeInsets.only(top: MileafSpace.s8),
-                        child: Text(
-                          '— 表示数据缺失；进行中指标不代表最终结果',
-                          style: type.footnote.copyWith(
-                            color: colors.textFaint,
-                          ),
-                        ),
-                      ),
+                    // Prism S05.11：口径与能力说明不进首屏，统一放在页尾
+                    // 「关于这些数据」；首屏只留期间操作与第一张卡。
                     if (workspace.calendar!.fallback)
                       Padding(
                         padding: const EdgeInsets.only(top: MileafSpace.s8),
                         child: Text(
                           messages.timezoneUnreadableMessage(),
                           style: type.footnote.copyWith(color: colors.warning),
-                        ),
-                      ),
-                    if (capabilityChecked && !expandedAvailable)
-                      Padding(
-                        padding: const EdgeInsets.only(top: MileafSpace.s8),
-                        child: Text(
-                          '${messages.unsupportedMessage('扩展充电数据')}，显示已有记录。',
-                          style: type.footnote.copyWith(
-                            color: colors.textMuted,
-                          ),
                         ),
                       ),
                     if (capabilityError != null)
@@ -2530,18 +2724,18 @@ class _ChargingPageState extends State<ChargingPage>
                 Padding(
                   padding: EdgeInsets.fromLTRB(
                     inset,
-                    MileafSpace.s20,
+                    MileafSpace.s12,
                     inset,
-                    MileafSpace.s8,
+                    0,
                   ),
                   child: MileafModuleCard.focused(
                     hue: legacyStats!.totals.cost == null
                         ? null
                         : MileafDataDomain.cost.hue,
-                    padding: const EdgeInsets.all(MileafSpace.s12),
+                    padding: const EdgeInsets.all(MileafSpace.cardPad),
                     child: Builder(
                       builder: (context) =>
-                          _legacySummary(context, legacyStats!),
+                          _legacySummary(context, legacyStats!, _periodRange),
                     ),
                   ),
                 ),

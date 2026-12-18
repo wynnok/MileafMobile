@@ -75,6 +75,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('使用偏好'), findsOneWidget);
     expect(find.text('当前站点'), findsOneWidget);
+    for (final heading in ['使用偏好', '当前站点']) {
+      final style = tester.widget<Text>(find.text(heading)).style!;
+      expect(style.fontSize, 13);
+      expect(style.fontWeight, FontWeight.w600);
+    }
     expect(find.byType(TextFormField), findsNothing);
     await tester.tap(find.text('地图'));
     await tester.pumpAndSettle();

@@ -6,12 +6,24 @@ import 'copy/dates.dart' as copy_dates;
 import 'copy/messages.dart' as copy_msg;
 import 'copy/state_feedback.dart';
 import 'design/components/components.dart';
+import 'design/components/icons.dart';
 import 'design/layout.dart';
 import 'design/semantic.dart';
 import 'design/tokens.dart';
 import 'design/typography.dart';
 import 'statistics_insights_page.dart';
 import 'statistics_period.dart';
+
+void drawTopicGridLine(Canvas canvas, Offset from, Offset to, Paint paint) {
+  const dash = 3.0;
+  for (var left = from.dx; left < to.dx; left += dash * 2) {
+    canvas.drawLine(
+      Offset(left, from.dy),
+      Offset(math.min(left + dash, to.dx), to.dy),
+      paint,
+    );
+  }
+}
 
 String usageValue(Object? value) => value is num
     ? value.toStringAsFixed(value == value.roundToDouble() ? 0 : 1)
@@ -300,6 +312,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
     final d = data;
     final children = <Widget>[
       _identity(),
+      const SizedBox(height: MileafSpace.s12),
       if (loading && (data != null || calendar != null)) ...[
         const MileafProgressLine(),
         const Text('正在更新'),
@@ -369,14 +382,28 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
     final type = context.type;
     final zone = source.workspace.calendar!;
     final range = source.window.range(zone, source.workspace.session.now())!;
-    return Column(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('用车节奏', style: type.title2.copyWith(color: colors.text)),
-        const SizedBox(height: MileafSpace.s4),
-        Text(
-          '${range.text}，按开始日期统计',
-          style: type.subheadline.copyWith(color: colors.textSecondary),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('用车节奏', style: type.title2.copyWith(color: colors.text)),
+              const SizedBox(height: MileafSpace.s4),
+              Text(
+                '${range.text}，按开始日期统计',
+                style: type.subheadline.copyWith(color: colors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: MileafSpace.s8),
+        MileafIconButton(
+          icon: MileafIconName.refresh,
+          tooltip: '刷新用车节奏',
+          fill: MileafIconButtonFill.surface,
+          onPressed: loading ? null : () => load(force: true),
         ),
       ],
     );
@@ -422,55 +449,77 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
     ],
   );
 
-  /// P07 结论卡：主值 metricLg、一句上下文与必要限定。
+  /// PR-09 专题焦点卡：图标 + 大读数句 + 发丝 + 辅助读数条（S14.2）。
+  ///
+  /// 用车节奏的读数是「用车 N 天」整句（文案守卫基线的一部分），所以主值
+  /// 用行内大字号数字，不再拆成 MetricBlock 的标签/数值两行；辅助读数改用
+  /// [MetricStrip]，200% 字号下自动转为纵向堆叠。
   Widget _conclusion(Map<String, dynamic> d) {
     final activeDays = d['active_days'];
     final partial = d['partial_today'] == true;
+    // 用车节奏的专题色相是 rhythm（plum），不是数据域 dwell（mutedPlum）：
+    // 焦点面只允许一张，且必须与统计总览的「用车节奏」入口同色相。
+    const hue = MileafHue.plum;
     return MileafModuleCard.focused(
-      hue: activeDays == null ? null : MileafDataDomain.dwell.hue,
+      hue: activeDays == null ? null : hue,
       child: Builder(
         builder: (context) {
           final colors = context.colors;
           final type = context.type;
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '用车 ',
-                      style: type.body.copyWith(color: colors.textSecondary),
-                    ),
-                    TextSpan(
-                      text: activeDays == null ? '—' : usageValue(activeDays),
-                      style:
-                          (activeDays == null ? type.metricMd : type.metricLg)
-                              .copyWith(color: colors.text),
-                    ),
-                    TextSpan(
-                      text: ' 天',
-                      style: type.body.copyWith(color: colors.textSecondary),
-                    ),
-                  ],
+              MileafPeriodHeader(
+                label: activeDays == null ? '暂无活跃天数' : '活跃天数',
+                leading: MileafIcon(
+                  MileafIconName.clock,
+                  size: MileafIconMetrics.cardIcon,
+                  color: colors.textMuted,
+                ),
+              ),
+              const SizedBox(height: MileafSpace.s12),
+              Semantics(
+                container: true,
+                label:
+                    '${activeDays == null ? '活跃天数未知' : '用车 ${usageValue(activeDays)} 天'}，共 ${usageValue(d['driving_distance_km'])} 公里，平均每个用车日 ${usageValue(d['distance_per_active_day_km'])} 公里',
+                excludeSemantics: true,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '用车 ',
+                        style: type.body.copyWith(color: colors.textSecondary),
+                      ),
+                      TextSpan(
+                        text: activeDays == null ? '—' : usageValue(activeDays),
+                        style:
+                            (activeDays == null
+                                    ? type.metricMd
+                                    : MileafLayout.largeText(context)
+                                    ? type.metricLg
+                                    : type.display)
+                                .copyWith(color: colors.text),
+                      ),
+                      TextSpan(
+                        text: ' 天',
+                        style: type.body.copyWith(color: colors.textSecondary),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: MileafSpace.s4),
               Text(
-                '共 ${usageValue(d['driving_distance_km'])} km，'
-                '平均每个用车日 ${usageValue(d['distance_per_active_day_km'])} km',
+                '共 ${usageValue(d['driving_distance_km'])} km，平均每个用车日 ${usageValue(d['distance_per_active_day_km'])} km',
                 style: type.subheadline.copyWith(color: colors.textSecondary),
               ),
-              if (activeDays == null)
-                Text(
-                  '暂无活跃天数',
-                  style: type.footnote.copyWith(color: colors.textSecondary),
-                ),
-              if (partial)
+              if (partial) ...[
+                const SizedBox(height: MileafSpace.s4),
                 Text(
                   '今天尚未结束',
                   style: type.footnote.copyWith(color: colors.textSecondary),
                 ),
+              ],
             ],
           );
         },
@@ -537,7 +586,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
           // 圆角裁剪会把首末格的外侧角变成点击死区（u09a 四角命中）。
           MileafGroupCard(
             hue: MileafDataDomain.journey.hue,
-            padding: EdgeInsets.zero,
+            padding: const EdgeInsets.symmetric(vertical: MileafSpace.s12),
             clip: false,
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -546,14 +595,18 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
                 // 每格 ≥44。
                 // inline2：基线微调档（R24），为七列每格 ≥44 让位。
                 const gap = MileafSpace.inline2;
-                const inset = MileafSpace.s8;
+                final touch = MileafLayout.touchTarget(context);
+                final inset =
+                    constraints.maxWidth <
+                        7 * touch + 6 * gap + 2 * MileafSpace.s8
+                    ? MileafSpace.s4
+                    : MileafSpace.s8;
                 final large = MileafLayout.largeText(context);
                 final seven =
                     !large &&
                     MediaQuery.sizeOf(context).width >=
                         MileafBreakpoints.wide &&
-                    constraints.maxWidth - 2 * inset >=
-                        7 * MileafSpace.touch + 6 * gap;
+                    constraints.maxWidth - 2 * inset >= 7 * touch + 6 * gap;
                 final columns = large ? 1 : (seven ? 7 : 4);
                 final inner = constraints.maxWidth - 2 * inset;
                 final width = (inner - gap * (columns - 1)) / columns;
@@ -561,7 +614,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: inset),
+                      padding: EdgeInsets.symmetric(horizontal: inset),
                       child: Wrap(
                         key: const ValueKey('usage-daily-plot'),
                         spacing: gap,
@@ -651,7 +704,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
         ? colors.surface
         : km == 0
         ? colors.segmentTrack
-        : colors.accentSoft;
+        : MileafDataDomain.journey.hue.surface(colors);
     final label =
         '${local.month}月${local.day}日 ${km == null ? '未知里程' : '${usageValue(km)}公里'}';
     return Semantics(
@@ -666,8 +719,8 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
           onPressed: () => _selectDay(at, local),
           style: ButtonStyle(
             animationDuration: Duration.zero,
-            minimumSize: const WidgetStatePropertyAll(
-              Size(MileafSpace.touch, MileafSpace.touch),
+            minimumSize: WidgetStatePropertyAll(
+              Size.square(MileafLayout.touchTarget(context)),
             ),
             padding: WidgetStatePropertyAll(
               EdgeInsets.symmetric(
@@ -847,6 +900,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
     if (bins.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
     final type = context.type;
+    final barColor = MileafHue.plum.solid(colors);
     final max = bins.fold<double>(
       1,
       (m, b) => (b['distance_km'] as num? ?? 0) > m
@@ -861,7 +915,7 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
           MediaQuery.sizeOf(context).width,
           MileafBreakpoints.maxContent,
         ) -
-        2 * MileafLayout.pageInset(context);
+        2 * (MileafLayout.pageInset(context) + MileafSpace.cardPad);
     final tooWide = bins.any((b) {
       final painter = TextPainter(
         text: TextSpan(
@@ -875,122 +929,126 @@ class _StatisticsUsagePageState extends State<StatisticsUsagePage> {
       painter.dispose();
       return tooWide;
     });
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SectionHeader(title: '一周的用车节奏'),
-        const SizedBox(height: MileafSpace.s8),
-        if (MileafLayout.largeText(context) || tooWide)
-          for (final b in bins)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: MileafSpace.s8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    '周${names[((b['weekday'] as int) - 1).clamp(0, 6)]}  ${usageValue(b['distance_km'])} km',
-                    style: type.body,
-                  ),
-                  const SizedBox(height: MileafSpace.s8),
-                  LayoutBuilder(
-                    builder: (context, constraints) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        width: b['distance_km'] == 0
-                            ? MileafChartMetrics.barMaxWidth
-                            : b['distance_km'] == null
-                            ? 0
-                            : (b['distance_km'] as num).clamp(0, max) /
-                                  max *
-                                  constraints.maxWidth,
-                        height: b['distance_km'] == 0
-                            ? 1
-                            : MileafChartMetrics.barMaxWidth,
-                        color: colors.accent,
+    return MileafModuleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeader(title: '一周的用车节奏'),
+          const SizedBox(height: MileafSpace.s8),
+          if (MileafLayout.largeText(context) || tooWide)
+            for (final b in bins)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: MileafSpace.s8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '周${names[((b['weekday'] as int) - 1).clamp(0, 6)]}  ${usageValue(b['distance_km'])} km',
+                      style: type.body,
+                    ),
+                    const SizedBox(height: MileafSpace.s8),
+                    LayoutBuilder(
+                      builder: (context, constraints) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          width: b['distance_km'] == 0
+                              ? MileafChartMetrics.barMaxWidth
+                              : b['distance_km'] == null
+                              ? 0
+                              : (b['distance_km'] as num).clamp(0, max) /
+                                    max *
+                                    constraints.maxWidth,
+                          height: b['distance_km'] == 0
+                              ? 1
+                              : MileafChartMetrics.barMaxWidth,
+                          color: barColor,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
+                ),
+              )
+          else ...[
+            SizedBox(
+              height:
+                  barArea +
+                  scaler.scale(MileafType.footnoteHeight) +
+                  MileafSpace.s4,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final b in bins)
+                    Expanded(
+                      child: Semantics(
+                        label:
+                            '周${names[((b['weekday'] as int) - 1).clamp(0, 6).toInt()]} '
+                            '${usageValue(b['distance_km'])} 公里',
+                        excludeSemantics: true,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              usageValue(b['distance_km']),
+                              style: type.footnote.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: MileafSpace.s4),
+                            Container(
+                              width: MileafChartMetrics.barMaxWidth,
+                              height: b['distance_km'] == 0
+                                  ? 1
+                                  : (b['distance_km'] as num? ?? 0).clamp(
+                                          0,
+                                          max,
+                                        ) /
+                                        max *
+                                        barArea,
+                              decoration: BoxDecoration(
+                                color: barColor,
+                                borderRadius: BorderRadius.circular(
+                                  MileafChartMetrics.barRadius,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
-            )
-        else ...[
-          SizedBox(
-            height:
-                barArea +
-                scaler.scale(MileafType.footnoteHeight) +
-                MileafSpace.s4,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            ),
+            Container(height: 1, color: colors.line),
+            const SizedBox(height: MileafSpace.s4),
+            Row(
               children: [
                 for (final b in bins)
                   Expanded(
-                    child: Semantics(
-                      label:
-                          '周${names[((b['weekday'] as int) - 1).clamp(0, 6).toInt()]} '
-                          '${usageValue(b['distance_km'])} 公里',
-                      excludeSemantics: true,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            usageValue(b['distance_km']),
-                            style: type.footnote.copyWith(
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: MileafSpace.s4),
-                          Container(
-                            width: MileafChartMetrics.barMaxWidth,
-                            height: b['distance_km'] == 0
-                                ? 1
-                                : (b['distance_km'] as num? ?? 0).clamp(
-                                        0,
-                                        max,
-                                      ) /
-                                      max *
-                                      barArea,
-                            decoration: BoxDecoration(
-                              color: colors.accent,
-                              borderRadius: BorderRadius.circular(
-                                MileafChartMetrics.barRadius,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: Text(
+                      '周${names[((b['weekday'] as int) - 1).clamp(0, 6).toInt()]}',
+                      textAlign: TextAlign.center,
+                      style: type.caption.copyWith(color: colors.textFaint),
                     ),
                   ),
               ],
             ),
+          ],
+          const SizedBox(height: MileafSpace.s8),
+          Text(
+            '按开始日分组。星期分布仅供观察，不自动判断通勤。',
+            style: type.footnote.copyWith(color: colors.textMuted),
           ),
-          Container(height: 1, color: colors.line),
-          const SizedBox(height: MileafSpace.s4),
-          Row(
-            children: [
-              for (final b in bins)
-                Expanded(
-                  child: Text(
-                    '周${names[((b['weekday'] as int) - 1).clamp(0, 6).toInt()]}',
-                    textAlign: TextAlign.center,
-                    style: type.caption.copyWith(color: colors.textFaint),
-                  ),
-                ),
-            ],
-          ),
+          for (final b in bins)
+            if (usageMap(
+                  usageMap(b['coverage'])['distance'],
+                )['excluded_count'] !=
+                0)
+              Text(
+                '周${names[((b['weekday'] as int) - 1).clamp(0, 6)]} ${_coverageNote(usageMap(b['coverage'])['distance'])}',
+                style: type.footnote,
+              ),
         ],
-        const SizedBox(height: MileafSpace.s8),
-        Text(
-          '按开始日分组。星期分布仅供观察，不自动判断通勤。',
-          style: type.footnote.copyWith(color: colors.textMuted),
-        ),
-        for (final b in bins)
-          if (usageMap(usageMap(b['coverage'])['distance'])['excluded_count'] !=
-              0)
-            Text(
-              '周${names[((b['weekday'] as int) - 1).clamp(0, 6)]} ${_coverageNote(usageMap(b['coverage'])['distance'])}',
-              style: type.footnote,
-            ),
-      ],
+      ),
     );
   }
 
@@ -1076,7 +1134,7 @@ class _UsageSwatch extends StatelessWidget {
         ? colors.surface
         : value == 0
         ? colors.segmentTrack
-        : colors.accentSoft;
+        : MileafDataDomain.journey.hue.surface(colors);
     return Container(
       width: MileafSpace.s24,
       height: MileafSpace.s12,

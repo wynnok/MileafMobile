@@ -7,6 +7,7 @@ import '../layout.dart';
 import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
+import 'optical.dart';
 
 /// 一条事实：字段名 + 值 + 单位。
 class MileafFact {
@@ -155,9 +156,12 @@ class MileafFactList extends StatelessWidget {
         body = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              // CL20 基线微调（2/4 档）：16 图标与首行字段名光学居中。
-              padding: const EdgeInsets.only(top: MileafSpace.s4),
+            // Prism S05.5：16 图标与首行字段名光学居中——偏移由行盒度量算出，
+            // 不再依赖 CL20 时期写死的 s4。
+            MileafOptics.onFirstLine(
+              context,
+              style: labelStyle,
+              height: MileafIconMetrics.inline,
               child: MileafIcon(
                 icon,
                 size: MileafIconMetrics.inline,

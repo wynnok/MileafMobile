@@ -7,12 +7,15 @@ import 'design/layout.dart';
 import 'design/semantic.dart';
 import 'design/tokens.dart';
 import 'design/typography.dart';
+import 'copy/messages.dart' as messages;
 import 'session.dart';
 import 'setup_page.dart';
 import 'connection_page.dart';
 
-/// P13：任务标题常量同时供导航栏与正文 title2 使用。
+/// P13/S15.6：任务标题常量只供页栏使用（二级页正文不重复标题）。
+/// S15.6：登录与会话页——品牌区 + 口令表单卡 + 卡内错误横幅。
 const _loginTitle = '登录行笺';
+const _vehicleTitle = '站点车辆';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.session});
@@ -38,26 +41,24 @@ class _LoginPageState extends State<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
+    final reduceMotion = MileafLayout.reduceMotion(context);
     return Scaffold(
       appBar: mileafPageBar(context, title: const Text(_loginTitle)),
       body: SafeArea(
         child: MileafContent(
           child: SingleChildScrollView(
-            padding: EdgeInsets.all(MileafLayout.pageInset(context)),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: MileafLayout.pagePadding(context, top: MileafSpace.s12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Align(
                   alignment: Alignment.centerLeft,
-                  child: MileafWordmark(markSize: 32),
+                  child: MileafWordmark(markSize: 36),
                 ),
-                const SizedBox(height: MileafSpace.s16),
-                // P13：任务标题 title2。
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(_loginTitle, style: context.type.title2),
-                ),
-                const SizedBox(height: MileafSpace.s8),
+                const SizedBox(height: MileafSpace.s20),
+                // P13/S15.6：二级页标题由页栏 22/600 承担，正文不再重复
+                // 同一文案；品牌区到此为止，下面直接是本页任务（站点 + 口令）。
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -90,24 +91,47 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ),
                 const SizedBox(height: MileafSpace.s24),
-                TextFormField(
-                  controller: _password,
-                  obscureText: true,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  enabled: !session.loading,
-                  decoration: const InputDecoration(labelText: '站点访问口令'),
-                  onFieldSubmitted: (_) {
-                    if (session.canLogin) _login();
-                  },
-                ),
-                const SizedBox(height: MileafSpace.s24),
-                // R27：主按钮胶囊；处理中保留文字并在尾部加活动指示器。
-                MileafButton(
-                  label: '登录',
-                  expand: true,
-                  loading: session.loading,
-                  onPressed: session.canLogin ? _login : null,
+                // S15.6：口令表单进模块卡（surface 不透明面、圆角 22）。
+                MileafModuleCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: _password,
+                        style: context.inputStyle,
+                        obscureText: true,
+                        enableSuggestions: false,
+                        autocorrect: false,
+                        enabled: !session.loading,
+                        decoration: const InputDecoration(labelText: '站点访问口令'),
+                        onFieldSubmitted: (_) {
+                          if (session.canLogin) _login();
+                        },
+                      ),
+                      if (session.message != null) ...[
+                        const SizedBox(height: MileafSpace.s16),
+                        // MG09 三要素：现状句（含原因）由横幅承载，下一步动作是
+                        // 卡内「登录」按钮；取色走受限四档 tone（MG02）。
+                        InlineBanner(
+                          message: session.message!,
+                          tone: BannerTone.error,
+                        ),
+                      ],
+                      if (session.loading && reduceMotion) ...[
+                        const SizedBox(height: MileafSpace.s16),
+                        const MileafProgressLine(),
+                      ],
+                      const SizedBox(height: MileafSpace.s24),
+                      // R27：主按钮胶囊；处理中保留文字并在尾部加活动指示器。
+                      MileafButton(
+                        label: '登录',
+                        icon: MileafIconName.check,
+                        expand: true,
+                        loading: session.loading && !reduceMotion,
+                        onPressed: session.canLogin ? _login : null,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: MileafSpace.s8),
                 Align(
@@ -134,22 +158,6 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-                if (session.message != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: MileafSpace.s16),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          session.message!,
-                          style: context.type.body.copyWith(
-                            color: context.colors.error,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -173,7 +181,7 @@ class VehiclePage extends StatelessWidget {
     return Scaffold(
       appBar: mileafPageBar(
         context,
-        title: const Text('站点车辆'),
+        title: const Text(_vehicleTitle),
         actions: [
           MileafIconButton(
             tooltip: '设置',
@@ -183,6 +191,7 @@ class VehiclePage extends StatelessWidget {
           MileafIconButton(
             tooltip: '刷新车辆',
             icon: MileafIconName.refresh,
+            fill: MileafIconButtonFill.surface,
             onPressed: session.loading ? null : session.loadVehicles,
           ),
         ],
@@ -192,52 +201,75 @@ class VehiclePage extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.all(MileafLayout.pageInset(context)),
             children: [
-              if (session.loading) const MileafProgressLine(),
-              if (session.message != null) ...[
-                Semantics(liveRegion: true, child: Text(session.message!)),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: MileafButton(
-                    label: '重试车辆读取',
-                    // CL14：重试与刷新是同一动作，同一 refresh 字形（不换图标）。
-                    icon: MileafActionIcon.retry,
-                    kind: MileafButtonKind.ghost,
-                    onPressed: session.loading ? null : session.loadVehicles,
+              if (session.loading && session.vehicles.isEmpty)
+                MileafModuleCard(
+                  child: StateView(
+                    kind: StateViewKind.loading,
+                    compact: true,
+                    title: messages.loadingMessage(_vehicleTitle),
                   ),
-                ),
-              ],
-              if (!session.loading &&
-                  session.message == null &&
-                  session.vehicles.isEmpty)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    '此站点暂无车辆，请检查 TeslaMate 的车辆记录后刷新。',
-                    style: context.type.body.copyWith(
-                      color: context.colors.textSecondary,
+                )
+              else ...[
+                if (session.loading) ...[
+                  const MileafProgressLine(),
+                  const SizedBox(height: MileafSpace.s8),
+                  Text(
+                    messages.loadingMessage(_vehicleTitle),
+                    style: context.type.footnote.copyWith(
+                      color: context.colors.textMuted,
                     ),
                   ),
-                ),
-              if (session.vehicles.isNotEmpty)
-                MileafGroupCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (index, vehicle) in session.vehicles.indexed)
-                        MileafGroupRow(
-                          // CL12/CL13：车辆行身份图标 car，与车辆弹层同一字形；
-                          // 设置/连接保持中性（映射表 #9 不迁移七彩索引色）。
-                          leading: MileafIconName.car,
-                          title: vehicleName(vehicle),
-                          // 名称缺失时标题回退已携带区分信息，副文置空避免重复。
-                          meta: (vehicle.name?.trim().isNotEmpty ?? false)
-                              ? vehicleDistinction(vehicle)
-                              : null,
-                          bottomLine: index != session.vehicles.length - 1,
-                        ),
-                    ],
+                ],
+                if (session.message != null) ...[
+                  // MG09：现状句（含原因）由横幅承载，下一步动作是重读车辆。
+                  InlineBanner(
+                    message: session.message!,
+                    tone: BannerTone.error,
                   ),
-                ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: MileafButton(
+                      label: '重试车辆读取',
+                      // CL14：重试与刷新是同一动作，同一 refresh 字形（不换图标）。
+                      icon: MileafActionIcon.retry,
+                      kind: MileafButtonKind.ghost,
+                      onPressed: session.loading ? null : session.loadVehicles,
+                    ),
+                  ),
+                ],
+                if (!session.loading &&
+                    session.message == null &&
+                    session.vehicles.isEmpty)
+                  // R31：空态用模块内紧凑状态（图形 + 现状句），自然高度。
+                  MileafModuleCard(
+                    child: StateView(
+                      kind: StateViewKind.empty,
+                      compact: true,
+                      icon: MileafIconName.car,
+                      title: '此站点暂无车辆，请检查 TeslaMate 的车辆记录后刷新。',
+                    ),
+                  ),
+                if (session.vehicles.isNotEmpty)
+                  MileafGroupCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (index, vehicle) in session.vehicles.indexed)
+                          MileafGroupRow(
+                            // CL12/CL13：车辆行身份图标 car，与车辆弹层同一字形；
+                            // 设置/连接保持中性（映射表 #9 不迁移七彩索引色）。
+                            leading: MileafIconName.car,
+                            title: vehicleName(vehicle),
+                            // 名称缺失时标题回退已携带区分信息，副文置空避免重复。
+                            meta: (vehicle.name?.trim().isNotEmpty ?? false)
+                                ? vehicleDistinction(vehicle)
+                                : null,
+                            bottomLine: index != session.vehicles.length - 1,
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

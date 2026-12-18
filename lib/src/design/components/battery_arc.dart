@@ -6,13 +6,9 @@ import '../layout.dart';
 import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
-import 'glass_surface.dart';
+import 'module.dart';
 
-/// 88px SOC arc (72 at large text): 2.5px stroke, 10% track, round caps.
-///
-/// 环内只放数值（含单位）：标签移到环外的一句说明，环里不再挤「值 + 单位 +
-/// 标签」三行（R29）。[start] turns the same arc into an interval (18→82)
-/// without pretending to be a 0→82 progress bar.
+/// V06 实色焦点与普通面分别取色。start 非空时绘制真实区间。
 class BatteryArc extends StatelessWidget {
   const BatteryArc({
     super.key,
@@ -20,48 +16,56 @@ class BatteryArc extends StatelessWidget {
     this.start,
     this.label = '电量',
     this.size,
+    this.stroke,
     this.onHero = false,
     this.showLabel = true,
+    this.labelInside = false,
     this.semanticsLabel,
     this.hue,
-    this.glass = false,
   });
 
   final num? level;
   final num? start;
   final String label;
   final double? size;
+
+  /// 环描边宽度。普通面 2.5，实色焦点 7.5。
+  final double? stroke;
   final bool onHero;
   final bool showLabel;
+
+  /// 环心读数下方的一行小标签（Prism 概览电量环：92% 下面写「电量」）。
+  /// 圆心的内圆放不下时自动省略，语义标签仍朗读它。
+  final bool labelInside;
   final String? semanticsLabel;
 
-  /// 电量弧的语义色相。中性底取 solid，焦点色面或镜片取 strong。
-  ///
-  /// 轨道**不**跟随色相：它仍是原有的 `trackOpacity` 低透明度底（CL02 的
-  /// 次级元素），环与轨道之间因此始终是「一个数据色 + 一层洗色」的关系。
   final MileafHue? hue;
-  final bool glass;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
+    final hue = this.hue;
     final Size resolved = Size.square(
       size ??
           (MileafLayout.largeText(context)
               ? MileafBatteryMetrics.largeTextSize
               : MileafBatteryMetrics.size),
     );
-    final arcColor =
-        (glass || onHero ? hue?.strong(colors) : hue?.solid(colors)) ??
-        (onHero ? colors.accentHero : colors.accent);
-    final stroke = glass
-        ? MileafBatteryMetrics.instrumentStroke
-        : MileafBatteryMetrics.stroke;
-    final inset = glass ? MileafSpace.s8 : 0.0;
-    final trackColor = (onHero ? colors.heroText : colors.accent).withValues(
-      alpha: MileafBatteryMetrics.trackOpacity,
-    );
+    final solid = onHero && MileafModuleCard.onSolid(context);
+    final arcColor = solid
+        ? colors.accentHero
+        : hue?.solid(colors) ?? (onHero ? colors.accentHero : colors.accent);
+    final stroke =
+        this.stroke ??
+        (solid ? MileafSpace.ringStroke : MileafBatteryMetrics.stroke);
+    final trackColor = solid
+        ? colors.heroText.withValues(
+            alpha: colors.isDark
+                ? MileafBatteryMetrics.heroTrackDark
+                : MileafBatteryMetrics.heroTrackLight,
+          )
+        : colors.segmentTrack;
     final semantics =
         semanticsLabel ??
         (start == null
@@ -78,6 +82,7 @@ class BatteryArc extends StatelessWidget {
         arc: arcColor,
         track: trackColor,
         stroke: stroke,
+        inset: solid && resolved.width == MileafBatteryMetrics.size,
       ),
       child: separate
           ? null
@@ -85,19 +90,14 @@ class BatteryArc extends StatelessWidget {
               child: _ArcValue(
                 level: level,
                 onHero: onHero,
-                diameter: resolved.width - inset * 2,
+                diameter: resolved.width,
                 stroke: stroke,
+                label: labelInside ? label : null,
+                labelColor: onHero ? colors.heroMuted : colors.textSecondary,
               ),
             ),
     );
-    final arc = SizedBox.fromSize(
-      size: resolved,
-      child: glass
-          ? MileafGlassSurface.control(
-              child: Padding(padding: EdgeInsets.all(inset), child: gauge),
-            )
-          : gauge,
-    );
+    final arc = SizedBox.fromSize(size: resolved, child: gauge);
     final labelText = Text(
       label,
       textAlign: TextAlign.center,
@@ -152,12 +152,31 @@ class _ArcValue extends StatelessWidget {
     required this.onHero,
     required this.diameter,
     required this.stroke,
+    this.label,
+    this.labelColor,
   });
 
   final num? level;
   final bool onHero;
   final double diameter;
   final double stroke;
+  final String? label;
+  final Color? labelColor;
+
+  Widget _valueRow(
+    String valueText,
+    TextStyle style, {
+    required bool withUnit,
+    required TextStyle unitStyle,
+  }) => Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
+    children: [
+      Text(valueText, style: style),
+      if (withUnit) Text('%', style: unitStyle),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -169,16 +188,16 @@ class _ArcValue extends StatelessWidget {
     final valueText = level == null ? '—' : level!.toStringAsFixed(0);
     final valueStyle = type.metricMd.copyWith(
       fontSize: MileafBatteryMetrics.valueSize,
+      letterSpacing: -1,
       height: MileafBatteryMetrics.valueHeight / MileafBatteryMetrics.valueSize,
       color: valueColor,
     );
-    // 回落到小一号的数值（0.85×），否则 smallStyle 与 valueStyle 同宽，
-    // 这条回退分支永远走不到。
-    final smallStyle = valueStyle.copyWith(
-      fontSize: MileafBatteryMetrics.valueSize * .85,
-      height: 1.2,
+    final smallStyle = valueStyle.copyWith(fontSize: 21, height: 1.2);
+    final unitStyle = type.subheadline.copyWith(
+      fontSize: 15,
+      fontWeight: MileafType.weightSemiBold,
+      color: unitColor,
     );
-    final unitStyle = type.subheadline.copyWith(color: unitColor);
     // 单位挤不下时落到数值下方，用 R22 的紧凑标注角色（caption）而不是正文
     // 角色：环内是密集区，subheadline 在 200% 会把圆心顶破。
     final wrappedUnitStyle = type.caption.copyWith(color: unitColor);
@@ -224,32 +243,62 @@ class _ArcValue extends StatelessWidget {
         withUnit = fits(smallStyle, unit: true);
       }
     }
-    // 圆心的内圆高度：数值 + 换行单位放不下时宁可省掉单位行，也绝不让圆心
-    // 溢出（单位仍由语义标签朗读）。
-    final innerHeight = diameter - stroke * 2;
-    final unitBelow =
-        !withUnit &&
-        level != null &&
-        heightOf(valueText, style) +
+    // 圆心的内圆高度：数值 + 换行单位 +（可选）标签放不下时宁可省掉标签行，
+    // 也绝不让圆心溢出（单位与标签仍由语义标签朗读）。
+    final innerHeight =
+        math.min(diameter, MileafBatteryMetrics.heroRadius * 2 + stroke) -
+        stroke * 2;
+    final belowLabelStyle = type.caption.copyWith(
+      fontSize: 12,
+      color: labelColor,
+    );
+    final valueHeight = heightOf(valueText, style);
+    final needsUnit = !withUnit && level != null;
+    final unitHeight = needsUnit
+        ? MileafSpace.inline2 + heightOf('%', wrappedUnitStyle)
+        : 0.0;
+    final unitBelow = needsUnit && valueHeight + unitHeight <= innerHeight;
+    final labelText = label;
+    final labelBelow =
+        labelText != null &&
+        labelText.isNotEmpty &&
+        valueHeight +
+                (unitBelow ? unitHeight : 0) +
                 MileafSpace.inline2 +
-                heightOf('%', wrappedUnitStyle) <=
+                heightOf(labelText, belowLabelStyle) <=
             innerHeight;
+    // Prism S05.5：仪表直径固定，200% 字号下数值本身已高于环内圆时，
+    // 宁可把「68%」整体等比压进环心，也不能只剩「68」丢掉百分号
+    //（百分号由语义标签补充朗读）。这是固定尺寸仪表自身的显示约束，
+    // 不是用限制字号掩盖页面布局溢出。
+    final scaleToFit = !withUnit && level != null && !unitBelow;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         // CP03：百分号紧贴数值（68%）。数值与单位分成两个 Text，
         // 让 battery_finder 仍以数值本身为键。
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Text(valueText, style: style),
-            if (withUnit) Text('%', style: unitStyle),
-          ],
-        ),
+        if (scaleToFit)
+          // 宽度也要收紧到内圆：只限高时「68%」会横向越出圆环（200% 字号）。
+          SizedBox(
+            width: maxWidth,
+            height: innerHeight,
+            child: FittedBox(
+              alignment: Alignment.center,
+              fit: BoxFit.scaleDown,
+              child: _valueRow(
+                valueText,
+                style,
+                withUnit: true,
+                unitStyle: unitStyle,
+              ),
+            ),
+          )
+        else
+          _valueRow(valueText, style, withUnit: withUnit, unitStyle: unitStyle),
         if (unitBelow)
           Text('%', textAlign: TextAlign.center, style: wrappedUnitStyle),
+        if (labelBelow && !scaleToFit)
+          Text(labelText, textAlign: TextAlign.center, style: belowLabelStyle),
       ],
     );
   }
@@ -260,19 +309,24 @@ class _BatteryArcPainter extends CustomPainter {
     required this.level,
     required this.start,
     required this.arc,
+    required this.inset,
     required this.track,
     required this.stroke,
   });
 
   final num? level;
   final num? start;
+  final bool inset;
   final Color arc;
   final Color track;
   final double stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final radius = (size.shortestSide - stroke) / 2;
+    final outer = (size.shortestSide - stroke) / 2;
+    final radius = inset
+        ? math.min(MileafBatteryMetrics.heroRadius, outer)
+        : outer;
     final center = size.center(Offset.zero);
     final rect = Rect.fromCircle(center: center, radius: radius);
     final trackPaint = Paint()
@@ -304,6 +358,7 @@ class _BatteryArcPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BatteryArcPainter old) =>
+      old.inset != inset ||
       old.level != level ||
       old.start != start ||
       old.arc != arc ||

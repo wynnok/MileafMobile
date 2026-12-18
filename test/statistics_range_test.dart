@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/semantic.dart';
 
 import 'overview_test.dart' show background, foreground;
 import 'statistics_test.dart' show openStats, fixture;
@@ -124,13 +125,6 @@ Future<void> openRange(
   );
   await tester.tap(find.text('长期').hitTestable());
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.text('展开长期续航').hitTestable(),
-    100,
-    scrollable: find.byType(Scrollable).last,
-  );
-  await tester.tap(find.text('展开长期续航').hitTestable());
-  await tester.pumpAndSettle();
 }
 
 /// R27/CP06：读数头步进圆钮（语义「上一个数据点」「下一个数据点」）。
@@ -150,9 +144,7 @@ Future<void> scrollToStep(WidgetTester tester, String label) async {
 }
 
 void main() {
-  testWidgets('长期续航经展开入口建立后，统计Tab隐藏不请求，可见时按30秒规则校验', (tester) async {
-    // P15/U08交接：长期索引不再嵌入专题；先通过「展开长期续航」入口建立
-    // 专题路由，再保留隐藏不请求、可见后校验及30秒 TTL 等业务断言。
+  testWidgets('长期续航同页显示后，统计Tab隐藏不请求，可见时按30秒规则校验', (tester) async {
     var now = DateTime.utc(2026, 10, 28, 11);
     final reads = <Uri>[];
     await openStats(
@@ -161,7 +153,6 @@ void main() {
         if (r.url.path.endsWith('/vehicles')) return fixture('vehicles');
         if (r.url.path.endsWith('/summary')) return fixture('summary');
         if (r.url.path.endsWith('/meta')) {
-          // No insights overview: the long topics live behind the index.
           return http.Response(
             jsonEncode(
               statisticsInsightsMeta(features: {'range_observations': true}),
@@ -188,16 +179,10 @@ void main() {
     );
     await tester.tap(find.text('长期'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('展开长期续航'));
-    await tester.pumpAndSettle();
-    expect(reads, isNotEmpty, reason: '前置：专题路由确实读过');
-    // 隐藏：关闭专题路由并把统计Tab切走；隐藏页面不取新数据（S03）。
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    // P15：返回长期索引时统计承载上下文保留（索引两入口仍在）；专题路由
-    // 重建沿 baseCommit 的既有路由结构。
-    expect(find.text('展开长期续航'), findsOneWidget);
-    expect(find.text('展开停放观察'), findsOneWidget);
+    expect(reads, isNotEmpty, reason: '前置：已读取专题数据');
+    // 切走 Tab 时同页两个专题保留，隐藏期间均不得读取。
+    expect(find.text('关于这些数据'), findsOneWidget);
+    expect(find.textContaining('当前站点暂不支持'), findsOneWidget);
     await tester.tap(
       find.descendant(of: find.byType(MileafNavBar), matching: find.text('行程')),
     );
@@ -208,15 +193,13 @@ void main() {
     foreground(tester);
     await tester.pumpAndSettle();
     expect(reads, isEmpty, reason: '统计Tab隐藏时，长期续航不得在后台请求');
-    // 重新可见：经同一入口重建专题后按自己的30秒规则校验。
+    // 重新可见：保留专题并按自己的30秒规则校验。
     await tester.tap(
       find.descendant(of: find.byType(MileafNavBar), matching: find.text('统计')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('展开长期续航'));
-    await tester.pumpAndSettle();
     final afterReopen = reads.length;
-    expect(afterReopen, greaterThan(0), reason: '重新可见后经入口重建专题并读取');
+    expect(afterReopen, greaterThan(0), reason: '重新可见后校验专题');
     now = now.add(const Duration(seconds: 10));
     background(tester);
     foreground(tester);
@@ -230,12 +213,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('无充电记录时保留续航查询说明与窗口切换', (tester) async {
+    final requests = <int>[];
+    await openRange(tester, requests, empty: true);
+    expect(find.text('这段时间没有充电记录'), findsOneWidget);
+    expect(find.text('技术详情'), findsOneWidget);
+    await tester.tap(find.text('12个月'));
+    await tester.pumpAndSettle();
+    expect(requests, [6, 12]);
+    await tester.ensureVisible(find.text('时间与时区'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时间与时区'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('12 个独立本地月'), findsOneWidget);
+  });
+
   testWidgets('续航专题读取6/12月服务端波动带和原值', (tester) async {
     final requests = <int>[];
     await openRange(tester, requests);
     // R25/P10：身份块术语标题与口径一句；结论卡月中位数与必要限定。
     expect(find.text('满电额定续航（估算）'), findsOneWidget);
     expect(find.text('独立本地月窗口，逐月估算额定续航'), findsOneWidget);
+    final focus = find.byWidgetPredicate(
+      (widget) =>
+          widget is MileafModuleCard &&
+          widget.emphasis == MileafCardEmphasis.focus,
+    );
+    expect(focus, findsOneWidget);
+    expect(tester.widget<MileafModuleCard>(focus).solid, isTrue);
+    expect(tester.widget<MileafModuleCard>(focus).hue, MileafHue.mutedPlum);
     expect(find.text('月中位数'), findsWidgets);
     const source = '根据充电记录估算，仅供观察续航变化。';
     expect(find.text(source), findsOneWidget);
@@ -260,8 +266,19 @@ void main() {
   });
   testWidgets('缺月保留破折号及未结束标识，前后读取不补零', (tester) async {
     await openRange(tester, <int>[], missing: true);
+    final focus = find.byWidgetPredicate(
+      (widget) =>
+          widget is MileafModuleCard &&
+          widget.emphasis == MileafCardEmphasis.focus,
+    );
+    expect(tester.widget<MileafModuleCard>(focus).solid, isFalse);
+    expect(tester.widget<MileafModuleCard>(focus).hue, isNull);
     // 缺失月不补零：结论卡给缺失口径，读数头日期带未结束标识。
     expect(find.text('暂无有效月样本'), findsOneWidget);
+    final columns = tester.widgetList<MetricColumn>(
+      find.descendant(of: focus, matching: find.byType(MetricColumn)),
+    );
+    expect(columns.map((column) => column.value), [null, null]);
     expect(find.bySemanticsLabel('暂无有效月样本，月中位数缺失'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('根据充电记录估算')), findsNothing);
     expect(find.textContaining('本月未结束'), findsOneWidget);
@@ -269,12 +286,14 @@ void main() {
     await tester.tap(stepButton(MileafChartGrammar.previousStep));
     await tester.pumpAndSettle();
     expect(find.textContaining('440'), findsWidgets);
+    expect(tester.widget<MileafModuleCard>(focus).solid, isTrue);
+    expect(tester.widget<MileafModuleCard>(focus).hue, MileafHue.mutedPlum);
   });
   testWidgets('续航资源失败不清除统计承载并提供独立重试', (tester) async {
     await openRange(tester, <int>[], fail: true);
     // CP07：共享状态句「没能读取{对象}」+ 通用「重试」。
     expect(find.text('没能读取续航观察'), findsOneWidget);
     expect(find.text('重试'), findsOneWidget);
-    expect(find.text('长期续航'), findsOneWidget);
+    expect(find.byTooltip('刷新续航观察'), findsOneWidget);
   });
 }

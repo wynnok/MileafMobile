@@ -73,35 +73,41 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
   }
 
   Future<void> _clear(MapKeyController keys) async {
-    // 弹层仍实色（CL30.1），只给「清除 Key」补动作图标；弹层继承主题的
-    // TextButton 前景色 accentStrong，图标取同一前景色（CL12）。
-    final colors = context.colors;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showMileafSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('清除地图 Key？'),
-        content: const Text('清除后立即使用路线速写。你可以随时重新填写 Key。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // CL14/MileafActionIcon：清除配 close（clear），图标在左、
-                // 间距只取 buttonIconGap。
-                MileafIcon(
-                  MileafActionIcon.clear,
-                  size: MileafIconMetrics.inline,
-                  color: colors.accentStrong,
-                ),
-                const SizedBox(width: MileafControlMetrics.buttonIconGap),
-                const Text('清除 Key'),
-              ],
+      title: '清除地图 Key？',
+      style: MileafSheetStyle.floating,
+      builder: (sheetContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '清除后立即使用路线速写。你可以随时重新填写 Key。',
+            style: context.type.body.copyWith(
+              color: context.colors.textSecondary,
             ),
+          ),
+          const SizedBox(height: MileafSpace.s16),
+          Row(
+            children: [
+              Expanded(
+                child: MileafButton(
+                  label: '取消',
+                  kind: MileafButtonKind.secondary,
+                  onPressed: () => Navigator.pop(sheetContext, false),
+                ),
+              ),
+              const SizedBox(width: MileafSpace.s12),
+              Expanded(
+                child: MileafButton(
+                  label: '清除 Key',
+                  kind: MileafButtonKind.secondary,
+                  destructive: true,
+                  icon: MileafActionIcon.clear,
+                  onPressed: () => Navigator.pop(sheetContext, true),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -262,6 +268,11 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
         : keys.restartRequired
         ? colors.warning
         : colors.text;
+    final statusIconColor = keys.readFailed
+        ? colors.error
+        : keys.restartRequired
+        ? colors.warningGraphic
+        : colors.textMuted;
     final showScope = !keys.readFailed;
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -275,7 +286,7 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
           MileafIcon(
             MileafIconName.mapPin,
             size: MileafIconMetrics.nav,
-            color: colors.accent,
+            color: statusIconColor,
           ),
           const SizedBox(width: MileafSpace.s12),
           Expanded(
@@ -391,7 +402,7 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
   );
 
   Widget _keyForm(BuildContext context, MapKeyController keys) {
-    final type = context.type;
+    final reduceMotion = MileafLayout.reduceMotion(context);
     final saved = keys.savedKey;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -412,7 +423,7 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
             enableSuggestions: false,
             smartDashesType: SmartDashesType.disabled,
             smartQuotesType: SmartQuotesType.disabled,
-            style: type.body,
+            style: context.inputStyle,
             decoration: InputDecoration(
               labelText: '${widget.binding.platformLabel} 地图 Key',
               hintText: '粘贴高德平台 SDK Key',
@@ -433,7 +444,7 @@ class _MapPrivacyPageState extends State<MapPrivacyPage> {
             // CL14/MileafActionIcon：保存配 check（save，确认写入）。
             icon: MileafActionIcon.save,
             expand: true,
-            loading: keys.busy,
+            loading: keys.busy && !reduceMotion,
             onPressed: keys.busy ? null : () => _save(keys),
           ),
           if (saved != null) ...[

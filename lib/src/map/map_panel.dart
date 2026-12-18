@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../design/components/button.dart' show MileafControlMetrics;
-import '../design/components/glass_surface.dart';
+import '../design/components/button.dart'
+    show MileafButton, MileafButtonKind, MileafControlMetrics;
 import '../design/components/icon_button.dart';
 import '../design/icons.dart';
 import '../design/layout.dart';
@@ -40,7 +40,7 @@ enum _MapStatus {
 
 class MapPanel extends StatefulWidget {
   /// P04 shared detail geometry, independent of text scaling.
-  static const detailHeight = 220.0;
+  static const detailHeight = 240.0;
   static const sketchHeight = 120.0;
   const MapPanel({
     super.key,
@@ -218,14 +218,19 @@ class _MapPanelState extends State<MapPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = context.colors;
     return LayoutBuilder(
       builder: (context, constraints) {
         final degraded =
             (_status != _MapStatus.ready && _status != _MapStatus.loading) ||
             (_status == _MapStatus.loading && _retrySketch);
-        final mapHeight = degraded && widget.height.isFinite
-            ? MapPanel.sketchHeight
+        final mapHeight = degraded
+            ? widget.height.isFinite || !constraints.hasBoundedHeight
+                  ? MapPanel.sketchHeight
+                  : (constraints.maxHeight * .65).clamp(
+                      MapPanel.sketchHeight,
+                      double.infinity,
+                    )
             : widget.height.isFinite
             ? widget.height
             : constraints.hasBoundedHeight
@@ -244,9 +249,7 @@ class _MapPanelState extends State<MapPanel> {
                 child: ClipRRect(
                   borderRadius: widget.borderRadius,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surfaceContainerLow,
-                    ),
+                    decoration: BoxDecoration(color: colors.surfaceRaised),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -282,9 +285,11 @@ class _MapPanelState extends State<MapPanel> {
                 _status != _MapStatus.consent)
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
+                child: MileafButton(
+                  label: '查看完整地图',
+                  kind: MileafButtonKind.ghost,
+                  icon: MileafIconName.expand,
                   onPressed: widget.onExpand,
-                  child: const Text('查看完整地图'),
                 ),
               ),
             if (_status == _MapStatus.consent)
@@ -305,12 +310,12 @@ class _MapPanelState extends State<MapPanel> {
     switch (_status) {
       case _MapStatus.empty:
         return ColoredBox(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          color: context.colors.surfaceRaised,
           child: Center(
             child: Text(
               '没有有效轨迹坐标',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              style: context.type.footnote.copyWith(
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -355,9 +360,7 @@ class _MapPanelState extends State<MapPanel> {
           Positioned(
             right: MileafSpace.s8,
             top: MileafSpace.s8,
-            // CL30/CL31：地图浮控的背板由实色改玻璃（P15 的「不用玻璃」被
-            // 本增量取代），参数与底栏、浮层菜单同源。
-            child: _glassButton(
+            child: _mapControlPlate(
               context,
               child: MileafIconButton(
                 icon: MileafIconName.expand,
@@ -372,50 +375,64 @@ class _MapPanelState extends State<MapPanel> {
         if (widget.showControls)
           Positioned(
             right: MileafSpace.s8,
-            bottom: MileafSpace.s32,
-            child: Column(
-              children: [
-                _mapButton(
-                  context,
-                  '适配轨迹',
-                  MileafIconName.route,
-                  _controller.fit,
+            top: 0,
+            bottom: MileafLayout.largeText(context)
+                ? MileafSpace.s32 + MileafSpace.s16
+                : MileafSpace.s32,
+            child: Align(
+              alignment: widget.onExpand == null
+                  ? Alignment.topRight
+                  : Alignment.bottomRight,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _mapButton(
+                      context,
+                      '适配轨迹',
+                      MileafIconName.route,
+                      _controller.fit,
+                    ),
+                    _mapButton(
+                      context,
+                      '放大地图',
+                      MileafIconName.plus,
+                      _controller.zoomIn,
+                    ),
+                    _mapButton(
+                      context,
+                      '缩小地图',
+                      MileafIconName.minus,
+                      _controller.zoomOut,
+                    ),
+                  ],
                 ),
-                _mapButton(
-                  context,
-                  '放大地图',
-                  MileafIconName.plus,
-                  _controller.zoomIn,
-                ),
-                _mapButton(
-                  context,
-                  '缩小地图',
-                  MileafIconName.minus,
-                  _controller.zoomOut,
-                ),
-              ],
+              ),
             ),
           ),
         // 底部版权：地图卡的最后一行（P04），实色底保证在底图上可读。
         Positioned(
           right: MileafSpace.s8,
           bottom: MileafSpace.s4,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.surfaceRaised,
-              borderRadius: MileafRadius.xsAll,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: MileafSpace.s4,
-                vertical: MileafSpace.inline2,
+          left: MileafSpace.s8,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.surfaceRaised,
+                borderRadius: MileafRadius.xsAll,
               ),
-              child: Text(
-                _approval == null || _approval!.isEmpty
-                    ? '© ${_platform.providerName}'
-                    : '© ${_platform.providerName} $_approval',
-                style: context.type.caption.copyWith(
-                  color: colors.textSecondary,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MileafSpace.s4,
+                  vertical: MileafSpace.inline2,
+                ),
+                child: Text(
+                  _approval == null || _approval!.isEmpty
+                      ? '© ${_platform.providerName}'
+                      : '© ${_platform.providerName} $_approval',
+                  style: context.type.caption.copyWith(
+                    color: colors.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -432,7 +449,7 @@ class _MapPanelState extends State<MapPanel> {
     VoidCallback onPressed,
   ) => Padding(
     padding: const EdgeInsets.only(top: MileafSpace.s8),
-    child: _glassButton(
+    child: _mapControlPlate(
       context,
       child: MileafIconButton(
         icon: icon,
@@ -443,8 +460,8 @@ class _MapPanelState extends State<MapPanel> {
     ),
   );
 
-  /// Flutter 速写可透过背板取样；加载中的原生地图走同几何实色回退。
-  Widget _glassButton(BuildContext context, {required Widget child}) =>
+  /// ADR 0024：玻璃仅限顶栏控件、下拉菜单与冻结底栏；地图浮控是中性实底。
+  Widget _mapControlPlate(BuildContext context, {required Widget child}) =>
       SizedBox.square(
         dimension: MileafLayout.touchTarget(context),
         child: Stack(
@@ -452,13 +469,16 @@ class _MapPanelState extends State<MapPanel> {
           children: [
             SizedBox.square(
               dimension: MileafControlMetrics.iconVisual,
-              child: MileafGlassSurface.control(
-                borderRadius: MileafRadius.fullAll,
-                forceSolid:
-                    (_status == _MapStatus.loading ||
-                        _status == _MapStatus.ready) &&
-                    (_platform is AmapAndroidPlatform ||
-                        _platform is AmapIosPlatform),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: context.colors.lineStrong,
+                    width: MileafStroke.painted,
+                  ),
+                  boxShadow: context.colors.cardShadow,
+                ),
                 child: const SizedBox.expand(),
               ),
             ),
@@ -470,7 +490,7 @@ class _MapPanelState extends State<MapPanel> {
   Widget _loading(BuildContext context) {
     final colors = context.colors;
     return ColoredBox(
-      color: colors.surface.withValues(alpha: 0.86),
+      color: colors.surfaceRaised,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -509,13 +529,14 @@ class _MapPanelState extends State<MapPanel> {
               style: type.subheadline.copyWith(color: colors.text),
             ),
           ),
-          TextButton(
+          MileafButton(
+            label: '启用地图',
+            kind: MileafButtonKind.secondary,
             onPressed: () => showMapConsentSheet(
               context,
               widget.consent,
               providerName: _platform.providerName,
             ),
-            child: const Text('启用地图'),
           ),
           if (widget.onExpand != null)
             MileafIconButton(
@@ -564,9 +585,10 @@ class _MapPanelState extends State<MapPanel> {
             _keys!.readFailed ? '地图配置读取失败，显示路线速写' : '配置地图 Key 后可加载底图',
             style: context.type.body,
           ),
-          TextButton(
+          MileafButton(
+            label: '配置地图',
+            kind: MileafButtonKind.secondary,
             onPressed: () => _openConfiguration(context),
-            child: const Text('配置地图'),
           ),
         ],
       ),
@@ -588,12 +610,19 @@ class _MapPanelState extends State<MapPanel> {
               style: type.body.copyWith(color: context.colors.textMuted),
             ),
             Wrap(
+              spacing: MileafSpace.s8,
+              runSpacing: MileafSpace.s8,
               children: [
-                TextButton(onPressed: _retry, child: const Text('重试底图')),
+                MileafButton(
+                  label: '重试底图',
+                  kind: MileafButtonKind.secondary,
+                  onPressed: _retry,
+                ),
                 if (_keys != null)
-                  TextButton(
+                  MileafButton(
+                    label: '地图设置',
+                    kind: MileafButtonKind.ghost,
                     onPressed: () => _openConfiguration(context),
-                    child: const Text('地图设置'),
                   ),
               ],
             ),

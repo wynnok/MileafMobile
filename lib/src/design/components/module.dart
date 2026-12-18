@@ -8,7 +8,6 @@ import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
 import 'disclosure.dart';
-import 'glass_surface.dart';
 
 /// R30.2 「关于这些数据」的五类说明分组（PD08）。
 ///
@@ -27,8 +26,9 @@ String dataNoteLabel(DataNoteCategory category) => switch (category) {
 /// 普通内容、专题入口共用 field 层，主读数使用 focus 层。
 enum MileafCardEmphasis { field, focus }
 
-/// R24 模块卡：根页的图表、网格与记录进卡片。
-/// 半径 [MileafRadius.lg]（20）、内边 [MileafSpace.cardPad]（16）。
+/// 电光瓷模块卡：根页的图表、网格与记录进卡片。
+/// 半径 [MileafRadius.card]（22）、内边 [MileafSpace.cardPad]（16），
+/// V04 普通卡与拼接壳使用轻影，独立实色焦点用加强描边和投影。
 class MileafModuleCard extends StatelessWidget {
   const MileafModuleCard({
     super.key,
@@ -51,6 +51,18 @@ class MileafModuleCard extends StatelessWidget {
   final Widget child;
   final Widget? footer;
 
+  bool get solid => emphasis == MileafCardEmphasis.focus && hue != null;
+
+  static bool onSolid(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_FocusBoundary>() != null;
+
+  /// 中性轨道与菜单按钮不能继承实色卡头的白字。
+  static MileafColors controlColors(BuildContext context) {
+    final boundary = context
+        .dependOnInheritedWidgetOfExactType<_FocusBoundary>();
+    return boundary?.theme.extension<MileafColors>() ?? context.colors;
+  }
+
   /// 默认卡内 16 内边；焦点卡在 §6 退让阶梯第 2 步可收紧到 12。
   final EdgeInsetsGeometry? padding;
 
@@ -61,9 +73,7 @@ class MileafModuleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final hue = this.hue;
-    final focus = hue != null && emphasis == MileafCardEmphasis.focus
-        ? colors.focused(hue)
-        : null;
+    final focus = solid ? colors.focused(hue!) : null;
     final content = Padding(
       padding: padding ?? const EdgeInsets.all(MileafSpace.cardPad),
       child: child,
@@ -73,9 +83,10 @@ class MileafModuleCard extends StatelessWidget {
         : _FocusedContent(colors: focus, child: content);
     final tail = footer;
     return _CardSurface(
+      focusRim: tail == null ? focus?.focusRim : null,
       color: tail == null && focus != null
           ? focus.surface
-          : colors.cardSurface(hue),
+          : colors.cardSurface(),
       child: tail == null
           ? header
           : Column(
@@ -85,10 +96,20 @@ class MileafModuleCard extends StatelessWidget {
                 if (focus == null)
                   header
                 else
-                  MileafGlassSurface.tinted(
-                    color: focus.surface,
-                    borderRadius: MileafRadius.lgTop,
-                    child: header,
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(MileafRadius.card),
+                    ),
+                    child: Container(
+                      color: focus.surface,
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(MileafRadius.card),
+                        ),
+                        border: Border.all(color: focus.focusRim),
+                      ),
+                      child: header,
+                    ),
                   ),
                 tail,
               ],
@@ -106,24 +127,52 @@ class _FocusedContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final base = MileafTextStyles.resolve(colors);
-    final type = base.copyWith(
-      display: base.display.copyWith(fontWeight: MileafType.weightSemiBold),
-      metricLg: base.metricLg.copyWith(fontWeight: MileafType.weightSemiBold),
-    );
+    final type = MileafTextStyles.resolve(colors);
     return Theme(
       data: theme.copyWith(
         extensions: [...theme.extensions.values, colors, type],
         textTheme: type.materialTheme(colors),
+        dividerColor: colors.line,
+        iconTheme: theme.iconTheme.copyWith(color: colors.text),
       ),
-      child: child,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: colors.text),
+        child: _FocusBoundary(
+          theme: theme,
+          style: DefaultTextStyle.of(context).style,
+          child: child,
+        ),
+      ),
     );
   }
 }
 
+/// showDialog / showModalBottomSheet 会捕获局部 Theme。在路由内恢复卡外主题。
+class _FocusBoundary extends InheritedTheme {
+  const _FocusBoundary({
+    required this.theme,
+    required this.style,
+    required super.child,
+  });
+  final ThemeData theme;
+  final TextStyle style;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) => Theme(
+    data: theme,
+    child: DefaultTextStyle(style: style, child: child),
+  );
+
+  @override
+  bool updateShouldNotify(_FocusBoundary oldWidget) =>
+      theme != oldWidget.theme || style != oldWidget.style;
+}
+
 /// R24 分组卡：设置分组、记录分组与专题明细的容器。
 ///
-/// 与模块卡同为圆角矩形、无阴影；[clip] 控制是否裁剪子内容。
+/// Prism 只让焦点卡着业务语义色面，分组卡与模块卡统一是不透明内容面；
+/// [hue] 保留给调用点的语义标注，底色不随色相变化。
+/// 与模块卡同为圆角矩形、细描边、极轻阴影；[clip] 控制是否裁剪子内容。
 class MileafGroupCard extends StatelessWidget {
   const MileafGroupCard({
     super.key,
@@ -142,7 +191,7 @@ class MileafGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _CardSurface(
-    color: context.colors.cardSurface(hue),
+    color: context.colors.cardSurface(),
     clip: clip,
     child: Padding(padding: padding, child: child),
   );
@@ -150,26 +199,42 @@ class MileafGroupCard extends StatelessWidget {
 
 class _CardSurface extends StatelessWidget {
   const _CardSurface({
+    this.focusRim,
     required this.color,
     required this.child,
     this.clip = true,
   });
 
+  final Color? focusRim;
   final Color color;
   final Widget child;
   final bool clip;
 
   @override
-  Widget build(BuildContext context) => MileafGlassSurface.tinted(
-    borderRadius: MileafRadius.lgAll,
-    color: color,
-    child: Material(
-      type: MaterialType.transparency,
-      borderRadius: MileafRadius.lgAll,
-      clipBehavior: clip ? Clip.hardEdge : Clip.none,
-      child: MileafCardSurfaceScope(child: child),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: MileafRadius.cardAll,
+        border: Border.all(
+          color: focusRim ?? colors.cardBorder,
+          width: focusRim == null ? MileafStroke.painted : 1,
+        ),
+        boxShadow: focusRim == null
+            ? colors.cardShadow
+            : colors.isDark
+            ? MileafElevation.focusDark
+            : MileafElevation.focusLight,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: MileafRadius.cardAll,
+        clipBehavior: clip ? Clip.hardEdge : Clip.none,
+        child: MileafCardSurfaceScope(child: child),
+      ),
+    );
+  }
 }
 
 /// Scope for foregrounds that adjust their contrast on an inset card.
@@ -195,9 +260,11 @@ class MileafGroupHeader extends StatelessWidget {
     required this.title,
     this.footnote,
     this.inset = 0,
+    this.titleStyle,
   });
 
   final String title;
+  final TextStyle? titleStyle;
 
   /// 标题与脚注两侧的水平内边距（卡内用法传 `MileafSpace.cardPad`）。
   final double inset;
@@ -217,7 +284,9 @@ class MileafGroupHeader extends StatelessWidget {
         children: [
           Text(
             title,
-            style: type.groupTitle.copyWith(color: colors.textSecondary),
+            style: (titleStyle ?? type.groupTitle).copyWith(
+              color: colors.textMuted,
+            ),
           ),
           if (footnote case final footnote?) ...[
             const SizedBox(height: MileafSpace.s4),

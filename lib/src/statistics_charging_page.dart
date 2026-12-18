@@ -7,6 +7,7 @@ import 'copy/dates.dart' as copy_dates;
 import 'copy/durations.dart' as copy_durations;
 import 'copy/messages.dart' as copy_msg;
 import 'copy/state_feedback.dart';
+import 'copy/terms.dart' as terms;
 import 'charging_page.dart';
 import 'charging_detail.dart';
 import 'charging_experience_contract.g.dart' as expanded;
@@ -396,6 +397,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
       final totals = stats?.totals, rich = detail?.totals;
       final children = <Widget>[
         _identity(),
+        const SizedBox(height: MileafSpace.s12),
         if (capabilityError != null)
           Padding(
             padding: const EdgeInsets.only(top: MileafSpace.s8),
@@ -453,6 +455,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
           _facts(totals, rich),
           _composition(totals, rich),
           if (expandedAvailable) _locationSection(),
+          const SizedBox(height: MileafSpace.section),
           _dataNotes(detail),
         ] else if (!loading && error == null)
           // MG09 空态分档：无数据档现状句与建议动作走共享构造。
@@ -510,13 +513,14 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
         MileafIconButton(
           icon: MileafIconName.refresh,
           tooltip: '刷新补能统计',
+          fill: MileafIconButtonFill.surface,
           onPressed: loading ? null : () => load(force: true),
         ),
       ],
     );
   }
 
-  /// P09 结论卡：已记录费用 metricLg +「N 次中 M 次有费用」+ 充入均价。
+  /// P09 结论卡：已记录费用 display +「N 次中 M 次有费用」+ 充入均价。
   /// S05：legacy 契约呈现服务端费用总计；expanded 且 0 条已知费用是缺失。
   Widget _conclusion(
     legacy.ChargingMetrics totals,
@@ -531,27 +535,34 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
     final costEnergy = rich == null
         ? null
         : '${rich.costKnownEnergyKwh.toStringAsFixed(1)} kWh';
+    final calendar = workspace.calendar!;
+    final range = displayWindow.range(calendar, workspace.session.now());
+    final hue = MileafDataDomain.cost.hue;
+    final energyMissing = rich != null && rich.energyKnownSessions == 0;
     return MileafModuleCard.focused(
-      hue: cost == null ? null : MileafDataDomain.cost.hue,
+      hue: cost == null ? null : hue,
       child: Builder(
         builder: (context) {
           final colors = context.colors;
           final type = context.type;
+          final unitCostColor = MileafModuleCard.onSolid(context)
+              ? colors.text
+              : MileafDataDomain.cost.strong(colors);
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '已记录费用',
-                style: type.subheadline.copyWith(color: colors.textSecondary),
+              // S05.4 焦点卡头：图标 + 主读数名 + 右端区间。
+              MileafPeriodHeader(
+                label: '已记录费用',
+                range: range,
+                leading: MileafIcon(
+                  MileafIconName.wallet,
+                  size: MileafIconMetrics.cardIcon,
+                  color: colors.textMuted,
+                ),
               ),
-              const SizedBox(height: MileafSpace.s4),
-              MileafNumber(
-                value: cost,
-                color: cost == null
-                    ? null
-                    : MileafDataDomain.cost.strong(colors),
-                scale: MetricValueScale.metricLg,
-              ),
+              const SizedBox(height: MileafSpace.s12),
+              MileafNumber(value: cost, scale: MetricValueScale.display),
               // R02：缺失主值「—」配明确口径，不用巨大符号充当主视觉。
               if (!legacyStats && known == 0)
                 Text(
@@ -576,7 +587,32 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
                     fontWeight: MileafType.weightSemiBold,
                   ),
                 ),
-                const SizedBox(height: MileafSpace.s4),
+                const SizedBox(height: MileafSpace.s12),
+                // S16：辅助读数走发丝线 + MetricStrip（大字自动转纵向）。
+                Container(
+                  height: MileafStroke.painted,
+                  color: colors.lineStrong,
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                MetricStrip(
+                  children: [
+                    MetricColumn(
+                      label: terms.chargedEnergy,
+                      value: energyMissing
+                          ? null
+                          : totals.energyAddedKwh.toStringAsFixed(1),
+                      unit: 'kWh',
+                      hue: MileafDataDomain.energy.hue,
+                    ),
+                    MetricColumn(
+                      label: terms.charging,
+                      value: '${totals.sessions}',
+                      unit: terms.chargeCount,
+                      hue: MileafDataDomain.energy.hue,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: MileafSpace.s12),
                 Text.rich(
                   TextSpan(
                     text: '充入均价 ',
@@ -586,9 +622,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
                             '${scope.currency.amountValue(rich.unitCostAdded.value)}/kWh',
                         style: rich.unitCostAdded.value == null
                             ? null
-                            : TextStyle(
-                                color: MileafDataDomain.cost.strong(colors),
-                              ),
+                            : TextStyle(color: unitCostColor),
                       ),
                     ],
                   ),
@@ -621,7 +655,7 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
   /// 「点按读值」类提示删除（R29/CP11）；读数头数值角色用专题档 metricSm。
   Widget _trend(legacy.ChargingStats stats, expanded.ChargingStats? detail) {
     final buckets = stats.buckets;
-    if (buckets.isEmpty) return const SizedBox.shrink();
+
     final title = chartTitle;
     final units = [
       'kWh',
@@ -660,51 +694,78 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
 
     // R24：同一区块内相邻卡片之间 cardInset（12）——结论卡是焦点卡，趋势图
     // 是它的下一张卡，与 P10 续航、P08 能耗同构；区块之间才用 section。
+    // CL01/CL12：电量与次数属 energy，费用与均价属 cost。
+    final hue = metric >= 1 && metric <= 2
+        ? MileafDataDomain.cost.hue
+        : MileafDataDomain.energy.hue;
     return Padding(
       padding: const EdgeInsets.only(top: MileafSpace.cardInset),
-      child: TimeSeriesChart(
-        title: title,
-        unit: units[metric],
-        // CL01/CL12：电量与次数属 energy，费用与均价属 cost。
-        hue: metric >= 1 && metric <= 2
-            ? MileafDataDomain.cost.hue
-            : MileafDataDomain.energy.hue,
-        subtitle: '按结束日期统计',
-        times: times,
-        series: [
-          ChartSeries(
-            label: title,
-            values: values,
-            style: metric == 2 ? ChartSeriesStyle.line : ChartSeriesStyle.bars,
-          ),
-        ],
-        semanticsLabel: '$title图表，单位${units[metric]}，按结束日。',
-        controls: _metricControls(),
-        plotKey: const ValueKey('charging-topic-plot'),
-        selectedIndex: selected,
-        onSelected: (value) => setState(() {
-          selectedBucket = value;
-          bucketAt = value < buckets.length ? buckets[value].bucketStart : null;
-        }),
-        readoutScale: ChartReadoutScale.detail,
-        // R06.3：专题主图绘图区 200；R06.4 大字扩大所需高度。
-        height: MileafLayout.largeText(context)
-            ? 240
-            : MileafSpace.detailChartHeight,
-        tickLabel: bucketTicks(displayWindow, calendar, now, times),
-        readoutDate: readDate,
-        readout: (index) {
-          if (index < 0 || index >= buckets.length) return '—';
-          final value = values[index];
-          final date = readDate(buckets[index].bucketStart);
-          return switch (metric) {
-            0 =>
-              '$date ${value == null ? '—' : '${value.toStringAsFixed(1)} kWh'}',
-            1 => '$date ${_cost(value)}',
-            2 => '$date ${value == null ? '—' : '${_cost(value)}/kWh'}',
-            _ => '$date ${value == null ? '—' : '${value.toInt()} 次'}',
-          };
-        },
+      // S14.2：图表卡 = 普通模块卡 + 卡头 + showHeading:false 的图。
+      child: MileafModuleCard(
+        key: const ValueKey('charging-trend-card'),
+        hue: hue,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MileafPeriodHeader(
+              label: title,
+              leading: MileafIconBadge(
+                hue == MileafHue.coral
+                    ? MileafIconName.wallet
+                    : MileafIconName.bolt,
+                hue: hue,
+              ),
+            ),
+            const SizedBox(height: MileafSpace.s8),
+            TimeSeriesChart(
+              showHeading: false,
+              showYAxis: true,
+              title: title,
+              unit: units[metric],
+              hue: hue,
+              subtitle: '按结束日期统计',
+              times: times,
+              series: [
+                ChartSeries(
+                  label: title,
+                  values: values,
+                  style: metric == 2
+                      ? ChartSeriesStyle.line
+                      : ChartSeriesStyle.bars,
+                ),
+              ],
+              semanticsLabel: '$title图表，单位${units[metric]}，按结束日。',
+              controls: _metricControls(),
+              plotKey: const ValueKey('charging-topic-plot'),
+              selectedIndex: selected,
+              onSelected: (value) => setState(() {
+                selectedBucket = value;
+                bucketAt = value < buckets.length
+                    ? buckets[value].bucketStart
+                    : null;
+              }),
+              readoutScale: ChartReadoutScale.detail,
+              // R06.3：专题主图绘图区 200；R06.4 大字扩大所需高度。
+              height: MileafLayout.largeText(context)
+                  ? 240
+                  : MileafSpace.detailChartHeight,
+              tickLabel: bucketTicks(displayWindow, calendar, now, times),
+              readoutDate: readDate,
+              readout: (index) {
+                if (index < 0 || index >= buckets.length) return '—';
+                final value = values[index];
+                final date = readDate(buckets[index].bucketStart);
+                return switch (metric) {
+                  0 =>
+                    '$date ${value == null ? '—' : '${value.toStringAsFixed(1)} kWh'}',
+                  1 => '$date ${_cost(value)}',
+                  2 => '$date ${value == null ? '—' : '${_cost(value)}/kWh'}',
+                  _ => '$date ${value == null ? '—' : '${value.toInt()} 次'}',
+                };
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -820,18 +881,32 @@ class _StatisticsChargingPageState extends State<StatisticsChargingPage>
                   runSpacing: MileafSpace.s4,
                   children: [
                     for (final (index, (label, value)) in rows.indexed)
-                      Text(
-                        value == null
-                            ? '$label —'
-                            : '$label ${value.toStringAsFixed(2)} kWh',
-                        style: type.footnote.copyWith(
-                          color: value == null
-                              ? colors.textSecondary
-                              : colors.seriesColor(
-                                  index,
-                                  hue: MileafDataDomain.energy.hue,
-                                ),
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (value != null) ...[
+                            ColoredBox(
+                              color: colors.seriesColor(
+                                index,
+                                hue: MileafHue.mint,
+                              ),
+                              child: const SizedBox.square(
+                                dimension: MileafSpace.s8,
+                              ),
+                            ),
+                            const SizedBox(width: MileafSpace.s4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              value == null
+                                  ? '$label —'
+                                  : '$label ${value.toStringAsFixed(2)} kWh',
+                              style: type.footnote.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                   ],
                 ),

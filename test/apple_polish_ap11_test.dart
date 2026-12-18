@@ -1,6 +1,6 @@
 // AP11 统计首页、全部指标与期间选择（P06/P15）的票内测试。
 // 覆盖：期间行胶囊与唯一刷新圆钮（PD10/R27）、统计期间接入共享日期区间弹层
-// （预设、键盘路径、730×24 小时上界、脚注）、长期索引两入口、全部指标分组卡。
+// （预设、键盘路径、730×24 小时上界、脚注）、长期双专题缺能力、全部指标分组卡。
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -127,7 +127,7 @@ void main() {
     );
   });
 
-  testWidgets('长期索引两入口为分组行，能力未声明时给出不支持说明', (tester) async {
+  testWidgets('长期双专题未声明能力时分别给出不支持说明', (tester) async {
     await openStats(
       tester,
       comparisonClient(),
@@ -142,9 +142,9 @@ void main() {
     );
     await tester.tap(find.text('长期').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.byType(MileafGroupRow), findsNWidgets(2));
-    expect(find.text('展开长期续航'), findsOneWidget);
-    expect(find.text('展开停放观察'), findsOneWidget);
+    expect(find.text('当前站点暂不支持额定续航观察'), findsOneWidget);
+    expect(find.text('当前站点暂不支持停放观察'), findsOneWidget);
+    expect(find.text('时间与时区'), findsOneWidget);
     expect(find.textContaining('当前站点暂不支持'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });

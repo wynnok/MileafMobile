@@ -68,10 +68,8 @@ void main() {
   });
 
   group('R24 弃用间距清理收口', () {
-    test('lib 内不再引用 inline6/inline10/s18/s40/s56', () {
-      final pattern = RegExp(
-        r'MileafSpace\.(?:inline6|inline10|s18|s40|s56)\b',
-      );
+    test('lib 内不再引用 inline6/inline10/s18/s56', () {
+      final pattern = RegExp(r'MileafSpace\.(?:inline6|inline10|s18|s56)\b');
       final problems = <String>[];
       for (final file in allLibFiles()) {
         final lines = File(file).readAsStringSync().split('\n');

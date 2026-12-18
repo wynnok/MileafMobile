@@ -15,6 +15,7 @@ import 'package:mileaf/main.dart';
 import 'package:mileaf/src/design/components/charts.dart';
 import 'package:mileaf/src/design/components/icons.dart';
 import 'package:mileaf/src/design/components/period_header.dart';
+import 'package:mileaf/src/design/components/hero.dart';
 import 'package:mileaf/src/workspace.dart';
 import 'package:mileaf/src/map/map_consent.dart';
 import 'package:mileaf/src/map/map_platform.dart';
@@ -599,16 +600,14 @@ void main() {
       (r) async => jsonResponse('{"items":[],"next_cursor":null}'),
       now: () => DateTime.utc(2026, 10, 9, 4),
     );
-    // 测试字体每字 1em：11 字区间（165）超过「内容宽一半」（144），但整行放得
-    // 下（图标 16 + 8 + 期间名 102 + 8 + 区间 165 = 299 < 390 − 40 − 24 = 326）。
-    // CL12 的卡头图标只占 24，放得下时一行排法不变。
+    // V04：同字号的期间徽章文字和区间居中。
     const label = '近 30 天';
     const range = '9月10日\u201310月9日';
     expect(find.text(label), findsOneWidget);
     expect(find.text(range), findsOneWidget);
     final labelBox = tester.getRect(find.text(label));
     final rangeBox = tester.getRect(find.text(range));
-    expect(rangeBox.top, labelBox.top, reason: '区间与期间名同一行');
+    expect(rangeBox.center.dy, closeTo(labelBox.center.dy, .01));
     expect(
       rangeBox.height,
       lessThan(labelBox.height * 1.2),
@@ -624,7 +623,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('360 宽卡头不折行、区间与内容右沿同线，且不带前置图标', (tester) async {
+  testWidgets('360 宽卡头不折行、区间与内容右沿同线，且带一个路线图标', (tester) async {
     final semantics = tester.ensureSemantics();
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -637,9 +636,7 @@ void main() {
       (r) async => jsonResponse('{"items":[],"next_cursor":null}'),
       now: () => DateTime.utc(2026, 10, 9, 4),
     );
-    // CL13.2：卡头不带前置图标（R24 左线优先），所以这里量的是「期间名与区间
-    // 同左缘」。360 宽下整行放不下时走 period-header 的第二种排法——区间整段
-    // 落到下一行、与期间名同线，仍然不是「…11月18 / 日」那种孤字。
+    // V04：期间徽章与日期整体居中，日期贴内容右沿。
     const label = '近 30 天';
     const range = '9月10日\u201310月9日';
     final headerBox = tester.getRect(find.byType(MileafPeriodHeader));
@@ -650,16 +647,16 @@ void main() {
         of: find.byType(MileafPeriodHeader),
         matching: find.byType(MileafIcon),
       ),
-      findsNothing,
-      reason: 'CL13.2：身份块卡头不带图标',
+      findsOneWidget,
+      reason: 'Prism：焦点汇总卡头带一个路线图标',
     );
-    expect(labelBox.left, closeTo(headerBox.left, 1), reason: '期间名贴卡头左缘');
-    // 去掉前置图标以后 360 宽放得下整行：区间与期间名同一行，右端贴内容右沿。
+    expect(find.byType(MileafFocusPill), findsOneWidget);
     expect(
-      rangeBox.top,
-      closeTo(labelBox.top, 1),
-      reason: '区间与期间名同一行（不折行就不会有孤字）',
+      labelBox.left,
+      closeTo(headerBox.left + 10 + 15 + 5, .01),
+      reason: '徽章内边 10、路线图标 15、文图间距 5',
     );
+    expect(rangeBox.center.dy, closeTo(labelBox.center.dy, .01));
     expect(
       rangeBox.right,
       closeTo(headerBox.right, 1),
@@ -804,7 +801,7 @@ void main() {
     expect(find.textContaining('188 Wh/km'), findsWidgets);
   });
 
-  testWidgets('MG05 记录行读值网格：标签在上、同排数值成列', (tester) async {
+  testWidgets('MG05 记录行：里程在右上、三列读值同排成列', (tester) async {
     await openDrives(
       tester,
       (_) async =>
@@ -812,24 +809,44 @@ void main() {
     );
     final record = find.byKey(const ValueKey('drive-17'));
     await tester.scrollUntilVisible(record, 140);
-    // 三格标签与数值分立：标签在上、数值在下（R21.5 同基线成列）。
+    // Prism S06：里程是记录卡右上的主读数（22/600 + 小一号 km），标签在上、
+    // 数值在下的三列读值网格只剩「时长 / 电耗 / 估算耗电」，列间有发丝线。
     Finder cellLabel(String label) =>
         find.descendant(of: record, matching: find.text(label));
-    // 数值由 MileafNumber 的 Text.rich 承载（20.0 km / 30 分钟）。
     Finder cellValue(String value) =>
         find.descendant(of: record, matching: find.textContaining(value));
-    for (final (label, value) in [('里程', '20.0 km'), ('时长', '30 分钟')]) {
+    final distance = tester.getRect(cellValue('20.0 km'));
+    final columns = <String>['时长', '电耗', '估算耗电'];
+    for (final label in columns) {
+      expect(cellLabel(label), findsOneWidget);
       final labelTop = tester.getTopLeft(cellLabel(label)).dy;
-      final valueTop = tester.getTopLeft(cellValue(value)).dy;
-      expect(valueTop, greaterThan(labelTop), reason: '$label 标签应在数值上方');
+      expect(distance.bottom, lessThan(labelTop), reason: '里程主读数在起终点与三列读数之上');
+      expect(
+        distance.left,
+        greaterThan(tester.getRect(record).center.dx),
+        reason: '里程贴记录卡右侧（Prism 右对齐主读数）',
+      );
     }
-    // 同一排的两格：标签顶对齐、数值顶对齐。
-    final mileLabel = tester.getTopLeft(cellLabel('里程')).dy;
-    final durationLabel = tester.getTopLeft(cellLabel('时长')).dy;
-    expect(durationLabel, closeTo(mileLabel, 0.5));
-    final mileValue = tester.getTopLeft(cellValue('20.0 km')).dy;
-    final durationValue = tester.getTopLeft(cellValue('30 分钟')).dy;
-    expect(durationValue, closeTo(mileValue, 0.5));
+    for (final value in ['30 分钟', '188 Wh/km', '3.75 kWh']) {
+      expect(cellValue(value), findsOneWidget, reason: '$value 应出现在三列里');
+    }
+    // 三列同排：标签顶对齐，数值顶对齐且在标签下方。
+    final tops = [
+      for (final label in columns) tester.getTopLeft(cellLabel(label)).dy,
+    ];
+    expect(tops[1], closeTo(tops[0], 0.5));
+    expect(tops[2], closeTo(tops[0], 0.5));
+    for (final (index, value) in [
+      (0, '30 分钟'),
+      (1, '188 Wh/km'),
+      (2, '3.75 kWh'),
+    ]) {
+      expect(
+        tester.getTopLeft(cellValue(value)).dy,
+        greaterThan(tops[index]),
+        reason: '标签在上、数值在下（同基线成列）',
+      );
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -876,16 +893,31 @@ void main() {
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('drive-17')),
       200,
+      scrollable: find.byType(Scrollable).first,
     );
-    // 200% 下网格先量后画收成单列：里程与时长标签不再同排。
+    // 200% 下 MetricStrip 转纵向单列：时长 → 电耗 → 估算耗电 依次向下，
+    // 里程主读数在它们之上，且不出现溢出。
     final record = find.byKey(const ValueKey('drive-17'));
-    final mile = tester
-        .getTopLeft(find.descendant(of: record, matching: find.text('里程')))
+    double top(String label) => tester
+        .getTopLeft(find.descendant(of: record, matching: find.text(label)))
         .dy;
-    final duration = tester
-        .getTopLeft(find.descendant(of: record, matching: find.text('时长')))
-        .dy;
-    expect(duration, greaterThan(mile), reason: '200% 应单列堆叠');
+    final duration = top('时长');
+    final consumption = top('电耗');
+    final energy = top('估算耗电');
+    expect(consumption, greaterThan(duration), reason: '200% 三列应单列堆叠');
+    expect(energy, greaterThan(consumption), reason: '200% 三列应单列堆叠');
+    expect(
+      tester
+          .getTopLeft(
+            find.descendant(
+              of: record,
+              matching: find.textContaining('20.0 km'),
+            ),
+          )
+          .dy,
+      lessThan(duration),
+      reason: '里程主读数在纵向读值之上',
+    );
     expect(tester.takeException(), isNull);
   });
 }

@@ -22,12 +22,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'statistics_range_test.dart' show rangeResponse;
+import 'statistics_parking_test.dart' show parkingResponse;
 import 'statistics_insights_test.dart' show comparisonClient;
 import 'statistics_test.dart' show openStats, fixture;
 import 'support/statistics_insights_fixture.dart';
 
 void main() {
-  testWidgets('长期索引仅导航，不预取续航与停放数据', (tester) async {
+  testWidgets('长期直接展示双专题，说明统一置底，进入前不预取', (tester) async {
     final reads = <String>[];
     final client = MockClient((r) async {
       reads.add(r.url.toString());
@@ -46,6 +48,12 @@ void main() {
           ),
           200,
         );
+      }
+      if (r.url.path.endsWith('/range-observations')) {
+        return http.Response(jsonEncode(rangeResponse()), 200);
+      }
+      if (r.url.path.endsWith('/parking-observations')) {
+        return http.Response(jsonEncode(parkingResponse(r.url)), 200);
       }
       if (r.url.queryParameters['kind'] == 'charging') {
         return fixture('charging-stats');
@@ -68,19 +76,42 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    final before = reads.length;
+    Iterable<String> observations() =>
+        reads.where((url) => url.contains('-observations'));
+    expect(observations(), isEmpty);
     await tester.tap(find.text('长期'));
     await tester.pumpAndSettle();
-    // P06：长期索引两入口改分组卡行（R24），标签仍是动词短语（R30.3）。
-    expect(find.text('展开长期续航'), findsOneWidget);
-    expect(find.text('展开停放观察'), findsOneWidget);
-    expect(reads.length, before, reason: '索引不为摘要预取两个专题');
-    for (final label in ['展开长期续航', '展开停放观察']) {
-      expect(
-        tester.getSize(find.widgetWithText(MileafGroupRow, label)).height,
-        greaterThanOrEqualTo(44),
-      );
+    expect(observations(), hasLength(2));
+    expect(find.text('展开长期续航'), findsNothing);
+    expect(find.text('展开停放观察'), findsNothing);
+    final range = find.byTooltip('刷新续航观察');
+    final parking = find.byTooltip('刷新停放观察');
+    for (final button in [range, parking]) {
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
     }
+    expect(
+      tester.getTopLeft(range).dy,
+      lessThan(tester.getTopLeft(parking).dy),
+    );
+    expect(
+      find.byWidgetPredicate((w) => w is MileafModuleCard && w.solid),
+      findsOneWidget,
+    );
+    expect(find.text('数据说明'), findsNothing);
+    final notes = find.text('关于这些数据');
+    expect(notes, findsOneWidget);
+    expect(
+      tester.getTopLeft(notes).dy,
+      greaterThan(
+        tester.getBottomLeft(find.byKey(const Key('parking-trend-chart'))).dy,
+      ),
+    );
+    await tester.ensureVisible(find.text('时间与时区'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('时间与时区'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('独立本地月'), findsWidgets);
+    expect(find.textContaining('Asia/Shanghai'), findsOneWidget);
   });
 
   testWidgets('主图读值带真实参照区间和差值，摘要各行独立', (tester) async {
@@ -310,11 +341,11 @@ void main() {
               );
               await tester.tapAt(Offset(topicRect.center.dx, exposedY));
               await tester.pumpAndSettle();
-              await save('long-index');
-              expect(find.text('展开长期续航'), findsOneWidget);
-              expect(find.text('展开停放观察'), findsOneWidget);
+              await save('long');
+              expect(find.text('展开长期续航'), findsNothing);
+              expect(find.text('展开停放观察'), findsNothing);
               expect(
-                tester.getSize(find.byType(ListView).last).width,
+                tester.getSize(find.byType(SingleChildScrollView).first).width,
                 lessThanOrEqualTo(560),
               );
             }

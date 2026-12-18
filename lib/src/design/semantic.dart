@@ -43,24 +43,32 @@ class MileafColors extends ThemeExtension<MileafColors> {
     required this.sheetShadow,
   });
 
-  /// R23.1：功能文字两级的次级名，值即现有 textMuted（浅 #50606D、深
-  /// #B7C3D0）。textFaint 只用于占位符、禁用态和非文字装饰。
   Color get textSecondary => textMuted;
 
-  /// R23.5：输入与可操作边界用更轻的独立中性色（候选 #808A95/#626C78 经
-  /// 合成实测被否决，见 AP01 交接偏差账本；现值对全部相邻底色 ≥3:1）。
+  /// 顶栏镜片与底栏 glassLens 系列独立。
+  Color get lens => isDark ? MileafPalette.lensDark : MileafPalette.lensLight;
+
+  /// 浅色画布上的小字继续用 warning，警告图形用 V02。
+  Color get warningGraphic =>
+      isDark ? warning : MileafPalette.warningGraphicLight;
+
   Color get controlBorder => isDark
       ? MileafPalette.controlBorderDark
       : MileafPalette.controlBorderLight;
 
   /// Neutral inset track with a tinted selected lens.
   Color get segmentTrack =>
-      isDark ? surfaceRaised : MileafPalette.segmentTrackLight;
+      isDark ? MileafPalette.controlTrackDark : MileafPalette.segmentTrackLight;
   Color get segmentSelected => isDark
       ? MileafPalette.segmentSelectedDark
       : MileafPalette.segmentSelectedLight;
   Color get segmentBorder =>
       isDark ? MileafPalette.segmentBorderDark : controlBorder;
+
+  /// Prism §5.6：内容卡片的外描边与极轻阴影；卡片面用 [surface]。
+  Color get cardBorder => line;
+  List<BoxShadow> get cardShadow =>
+      isDark ? MileafElevation.cardDark : MileafElevation.cardLight;
 
   Color get navigationSolid => isDark ? navigationRaised : navigationSurface;
 
@@ -69,7 +77,11 @@ class MileafColors extends ThemeExtension<MileafColors> {
   Color get navigationSelection => isDark
       ? MileafPalette.navigationSelectionDark
       : MileafPalette.navigationSelectionLight;
-  Color get navigationBorder => isDark ? lineStrong : line;
+
+  /// ADR 0023 S18.3：底栏冻结——描边不跟随 Prism 的 line/lineStrong。
+  Color get navigationBorder => isDark
+      ? MileafPalette.navigationBorderDark
+      : MileafPalette.navigationBorderLight;
 
   /// 根底栏未选目的地的文字与图标：玻璃与实色两条路径共用，只服务根底栏。
   Color get navigationLabel => isDark
@@ -198,9 +210,9 @@ class MileafColors extends ThemeExtension<MileafColors> {
   const MileafColors.light()
     : isDark = false,
       canvas = MileafPalette.canvasLight,
-      hero = MileafPalette.paper0,
-      surface = MileafPalette.paper0,
-      surfaceRaised = MileafPalette.paper0,
+      hero = MileafPalette.cardLight,
+      surface = MileafPalette.cardLight,
+      surfaceRaised = MileafPalette.cardLight,
       text = MileafPalette.graphite900,
       textMuted = MileafPalette.graphite600,
       textFaint = MileafPalette.graphite500,
@@ -278,7 +290,7 @@ class MileafColors extends ThemeExtension<MileafColors> {
   /// Shared chart fallback series. Data-specific charts resolve their own hues.
   Color get seriesPrimary => accent;
   Color get seriesSecondary =>
-      isDark ? MileafPalette.brandSeriesDark : MileafPalette.brandStrongLight;
+      isDark ? MileafPalette.brandSeriesDark : MileafPalette.brandSeriesLight;
   Color get seriesNeutral => textFaint;
 
   Color seriesColor(int index, {MileafHue? hue}) => switch (index % 3) {
@@ -287,9 +299,11 @@ class MileafColors extends ThemeExtension<MileafColors> {
     _ => seriesNeutral,
   };
 
-  /// Exact user-selected brand fill and its accessible ink pair.
-  Color get primaryAction => MileafPalette.brand;
-  Color get onPrimaryAction => MileafPalette.paper0;
+  /// 实心按钮随明暗成对换档，独立于实色焦点的链接色和主题插值。
+  Color get primaryAction =>
+      isDark ? MileafPalette.brandForegroundDark : MileafPalette.brand;
+  Color get onPrimaryAction =>
+      isDark ? MileafPalette.slate950 : MileafPalette.paper0;
 
   /// Focus ring is the only 2px accent stroke.
   Color get focusRing => accentStrong;
@@ -306,27 +320,54 @@ class MileafColors extends ThemeExtension<MileafColors> {
     return isDark ? hue._ramp.cardDark : hue._ramp.cardLight;
   }
 
-  /// 局部数据焦点的背板与前景成对使用。页面其余位置继续取全局主题。
+  /// V03–V04 实色焦点一次解析整组，亮图形不参与正文取色。
+  ({
+    Color fill,
+    Color text,
+    Color muted,
+    Color heroAccent,
+    Color divider,
+    Color capsule,
+    Color rim,
+  })
+  focusCard(MileafHue hue) => (
+    fill: isDark ? hue._ramp.focusDark : hue._ramp.focusLight,
+    text: MileafPalette.paper0,
+    muted: isDark
+        ? MileafPalette.focusSecondaryDark
+        : MileafPalette.focusSecondaryLight,
+    heroAccent: isDark ? hue._ramp.heroAccentDark : hue._ramp.heroAccentLight,
+    divider: isDark
+        ? MileafPalette.focusDividerDark
+        : MileafPalette.focusDividerLight,
+    capsule: isDark
+        ? MileafPalette.focusCapsuleDark
+        : MileafPalette.focusCapsuleLight,
+    rim: focusRim,
+  );
+
+  Color get focusRim =>
+      isDark ? MileafPalette.focusRimDark : MileafPalette.focusRimLight;
+
+  /// 焦点的底色与前景按同一亮度档切换。
   MileafColors focused(MileafHue hue) {
-    // 焦点色面与墨字在主题切换时同步换档，避免中间帧出现灰字压亮色。
-    final base = isDark
-        ? const MileafColors.dark()
-        : const MileafColors.light();
-    final fill = isDark ? hue._ramp.focusDark : hue._ramp.focusLight;
-    final muted = isDark
-        ? MileafPalette.darkFocusMuted
-        : MileafPalette.lightFocusMuted;
-    return base.copyWith(
-      canvas: fill,
-      surface: fill,
-      hero: fill,
-      textMuted: muted,
-      textFaint: muted,
-      accentStrong: isDark
-          ? MileafPalette.brandOnFocusDark
-          : MileafPalette.brandOnFocusLight,
-      heroMuted: muted,
-      heroFaint: muted,
+    final palette = focusCard(hue);
+    return copyWith(
+      canvas: palette.fill,
+      hero: palette.fill,
+      surface: palette.fill,
+      text: palette.text,
+      textMuted: palette.muted,
+      textFaint: palette.muted,
+      heroText: palette.text,
+      heroMuted: palette.muted,
+      heroFaint: palette.muted,
+      accent: palette.text,
+      accentStrong: palette.text,
+      accentHero: palette.heroAccent,
+      accentSoft: palette.capsule,
+      line: palette.divider,
+      lineStrong: palette.divider,
     );
   }
 
@@ -401,7 +442,7 @@ class MileafColors extends ThemeExtension<MileafColors> {
       isDark: content.isDark,
       canvas: mix(canvas, other.canvas),
       hero: mix(hero, other.hero),
-      surface: mix(surface, other.surface),
+      surface: content.surface,
       surfaceRaised: mix(surfaceRaised, other.surfaceRaised),
       text: content.text,
       textMuted: content.textMuted,
@@ -475,7 +516,8 @@ enum MileafHue {
   teal(MileafHueRamp.teal),
   coral(MileafHueRamp.coral),
   mutedPlum(MileafHueRamp.mutedPlum),
-  plum(MileafHueRamp.plum);
+  plum(MileafHueRamp.plum),
+  sand(MileafHueRamp.sand);
 
   const MileafHue(this._ramp);
 
@@ -491,10 +533,21 @@ enum MileafHue {
   Color get marker => _ramp.marker;
 
   Color solid(MileafColors colors) =>
-      colors.isDark ? _ramp.foregroundDark : _ramp.graphicLight;
+      colors.isDark ? _ramp.graphicDark : _ramp.graphicLight;
 
   Color strong(MileafColors colors) =>
-      colors.isDark ? _ramp.foregroundDark : _ramp.textLight;
+      colors.isDark ? _ramp.textDark : _ramp.textLight;
+
+  /// 业务语义色面（Prism §5.2 JourneySurface / EnergySurface 等）。
+  Color surface(MileafColors colors) =>
+      colors.isDark ? _ramp.cardDark : _ramp.cardLight;
+
+  /// 进度轨道、SOC 区间底色等浅一档的同色相档位。
+  Color track(MileafColors colors) =>
+      colors.isDark ? _ramp.trackDark : _ramp.trackLight;
+
+  /// 色面上的文字（= strong，语义别名，便于页面就近读取）。
+  Color onSurface(MileafColors colors) => strong(colors);
 
   /// Paired series for comparisons within the same data domain.
   Color secondarySeries(MileafColors colors) => this == mint
@@ -513,8 +566,8 @@ extension MileafDataDomainTone on MileafDataDomain {
     MileafDataDomain.energy => MileafHue.mint,
     MileafDataDomain.efficiency => MileafHue.teal,
     MileafDataDomain.cost => MileafHue.coral,
-    MileafDataDomain.climate => MileafHue.mutedPlum,
-    MileafDataDomain.dwell => MileafHue.plum,
+    MileafDataDomain.climate => MileafHue.sand,
+    MileafDataDomain.dwell => MileafHue.mutedPlum,
   };
 
   Color solid(MileafColors colors) => hue.solid(colors);
@@ -532,7 +585,7 @@ extension MileafDataDomainTone on MileafDataDomain {
 /// | 状态 | tone | 解析色 |
 /// | --- | --- | --- |
 /// | 进行中 / 加载 | [MileafStatusTone.accent] | `accentStrong` |
-/// | 警示（数据异常、Key 失效） | [MileafStatusTone.warning] | `warning` |
+/// | 警示（数据异常、Key 失效） | [MileafStatusTone.warning] | `warningGraphic` |
 /// | 失败 / 破坏 | [MileafStatusTone.error] | `error` |
 /// | 缺失 / 未知 / 未记录 | [MileafStatusTone.neutral] | `textSecondary` |
 ///
@@ -558,7 +611,7 @@ extension MileafStatusToneColorResolver on MileafStatusTone {
   Color resolveColor(MileafColors colors) => switch (this) {
     MileafStatusTone.neutral => colors.textSecondary,
     MileafStatusTone.accent => colors.accentStrong,
-    MileafStatusTone.warning => colors.warning,
+    MileafStatusTone.warning => colors.warningGraphic,
     MileafStatusTone.error => colors.error,
   };
 }

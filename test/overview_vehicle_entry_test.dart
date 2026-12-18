@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:mileaf/src/battery_history_page.dart';
 import 'package:mileaf/src/overview_page.dart';
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/tokens.dart';
 
 import 'overview_battery_entry_test.dart' show batteryPayload, overviewHandler;
 import 'overview_visualization_test.dart'
@@ -240,10 +241,27 @@ void main() {
         .where((rect) => rect.height > 20)
         .toList();
     final plot = rects.reduce((a, b) => a.height >= b.height ? a : b);
+    final chart = tester.getRect(find.byType(TimeSeriesChart).first);
+    // Prism：入口加前置图标后焦点卡略高，首屏仍须露出绘图区顶部可读高度
+    // （>= s48，约一屏网格）；今日白卡已移到趋势卡之后，首屏只露绘图区顶部。
     expect(
       viewport.top - plot.top,
-      greaterThanOrEqualTo(80),
-      reason: 'S06/S08 入口不得挤占首屏绘图预算',
+      greaterThanOrEqualTo(MileafSpace.s48),
+      reason: 'S06/S08 入口不得挤占首屏绘图预算（首屏绘图区可见高度）',
+    );
+    expect(plot.top, lessThan(viewport.top), reason: '绘图区顶缘须落在首屏内');
+    final todayCard = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('今天'),
+            matching: find.byType(MileafModuleCard),
+          )
+          .first,
+    );
+    expect(
+      todayCard.top,
+      greaterThanOrEqualTo(chart.bottom),
+      reason: '今天白卡排在趋势卡之后，不挤占首屏绘图区',
     );
     expect(tester.takeException(), isNull);
   });

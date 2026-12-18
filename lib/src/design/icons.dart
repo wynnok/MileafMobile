@@ -48,9 +48,11 @@ class MileafIcon extends StatelessWidget {
     this.size = MileafIconMetrics.header,
     this.color,
     this.semanticLabel,
+    this.stroke = MileafIconMetrics.stroke,
   });
 
   final MileafIconName name;
+  final double stroke;
   final double size;
   final Color? color;
   final String? semanticLabel;
@@ -60,7 +62,7 @@ class MileafIcon extends StatelessWidget {
     final resolved = color ?? context.colors.textMuted;
     final icon = CustomPaint(
       size: Size.square(size),
-      painter: _MileafIconPainter(name, resolved),
+      painter: _MileafIconPainter(name, resolved, stroke),
       isComplex: false,
     );
     if (semanticLabel == null) return icon;
@@ -69,7 +71,8 @@ class MileafIcon extends StatelessWidget {
 }
 
 class _MileafIconPainter extends CustomPainter {
-  const _MileafIconPainter(this.name, this.color);
+  const _MileafIconPainter(this.name, this.color, this.stroke);
+  final double stroke;
   final MileafIconName name;
   final Color color;
 
@@ -79,7 +82,7 @@ class _MileafIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = MileafIconMetrics.stroke * scale
+      ..strokeWidth = stroke * scale
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final dots = <Offset>[];
@@ -104,6 +107,34 @@ class _MileafIconPainter extends CustomPainter {
           ..lineTo(x(14.1), y(14.4))
           ..lineTo(x(14.1), y(20));
       case MileafIconName.car:
+        // 电光瓷入口用居中的正视车形。底栏沿用下方 1.5 描边的原字形。
+        if (stroke == MileafIconMetrics.controlStroke) {
+          path
+            ..moveTo(x(3), y(16))
+            ..lineTo(x(3), y(12))
+            ..lineTo(x(5), y(10))
+            ..lineTo(x(7), y(5))
+            ..lineTo(x(17), y(5))
+            ..lineTo(x(19), y(10))
+            ..lineTo(x(21), y(12))
+            ..lineTo(x(21), y(16))
+            ..close()
+            ..moveTo(x(5), y(10))
+            ..lineTo(x(19), y(10));
+          for (final left in [5.0, 17.0]) {
+            path
+              ..moveTo(x(left), y(16))
+              ..lineTo(x(left), y(19))
+              ..lineTo(x(left + 2), y(19))
+              ..lineTo(x(left + 2), y(16));
+          }
+          path
+            ..moveTo(x(6), y(13))
+            ..lineTo(x(8), y(13))
+            ..moveTo(x(16), y(13))
+            ..lineTo(x(18), y(13));
+          break;
+        }
         path
           ..moveTo(x(3.8), y(15.6))
           ..lineTo(x(20.2), y(15.6))
@@ -123,6 +154,17 @@ class _MileafIconPainter extends CustomPainter {
           ..lineTo(x(17.4), y(16.3));
         dots.addAll([at(7.5, 15.6), at(16.5, 15.6)]);
       case MileafIconName.bolt:
+        if (stroke == MileafIconMetrics.controlStroke) {
+          path
+            ..moveTo(x(14), y(2))
+            ..lineTo(x(4), y(14))
+            ..lineTo(x(11), y(14))
+            ..lineTo(x(10), y(22))
+            ..lineTo(x(20), y(10))
+            ..lineTo(x(13), y(10))
+            ..close();
+          break;
+        }
         path
           ..moveTo(x(13.4), y(2.9))
           ..lineTo(x(5.6), y(13.4))
@@ -142,11 +184,17 @@ class _MileafIconPainter extends CustomPainter {
           ..moveTo(x(17), y(20.3))
           ..lineTo(x(17), y(8.9));
       case MileafIconName.route:
+        // Prism：改成带两个平缓折点的折线路径（起 → 上 → 横 → 上 → 终），
+        // 端点圆点放大到 r1.8。20px 徽章与 14px 内联尺寸下都能读出「一段
+        // 有拐弯的路线」，不再是容易读成斜杠/笔尖的单一 S 曲线。
         path
-          ..moveTo(x(5.7), y(19.2))
-          ..cubicTo(x(5.7), y(15.1), x(9.3), y(15.5), x(11.5), y(12.4))
-          ..cubicTo(x(13.7), y(9.3), x(15.7), y(9.2), x(17.9), y(5.8));
-        filled.addAll([(at(5.7, 19.2), 1.2), (at(17.9, 5.8), 1.2)]);
+          ..moveTo(x(6.5), y(18.5))
+          ..lineTo(x(6.5), y(13.2))
+          ..quadraticBezierTo(x(6.5), y(11.2), x(8.6), y(11.2))
+          ..lineTo(x(15.4), y(11.2))
+          ..quadraticBezierTo(x(17.5), y(11.2), x(17.5), y(9.2))
+          ..lineTo(x(17.5), y(5.5));
+        filled.addAll([(at(6.5, 18.5), 1.8), (at(17.5, 5.5), 1.8)]);
       case MileafIconName.mapPin:
         path
           ..moveTo(x(12), y(21.2))
@@ -163,24 +211,23 @@ class _MileafIconPainter extends CustomPainter {
         path
           ..addRRect(
             RRect.fromRectAndRadius(
-              Rect.fromLTWH(x(3), y(7.4), x(16.4), y(9.2)),
+              Rect.fromLTRB(x(2), y(6), x(20), y(18)),
               Radius.circular(x(2)),
             ),
           )
-          ..moveTo(x(19.4), y(10.6))
-          ..lineTo(x(19.4), y(13.4))
-          ..moveTo(x(6.6), y(11))
-          ..lineTo(x(6.6), y(13))
-          ..moveTo(x(9.6), y(11))
-          ..lineTo(x(9.6), y(13))
-          ..moveTo(x(12.6), y(11))
-          ..lineTo(x(12.6), y(13));
+          ..moveTo(x(22.5), y(10))
+          ..lineTo(x(22.5), y(14));
+        for (final bar in [6.0, 10.0, 14.0]) {
+          path
+            ..moveTo(x(bar), y(10))
+            ..lineTo(x(bar), y(14));
+        }
       case MileafIconName.clock:
         path
-          ..addOval(Rect.fromCircle(center: at(12, 12), radius: x(8.4)))
-          ..moveTo(x(12), y(6.9))
+          ..addOval(Rect.fromCircle(center: at(12, 12), radius: x(9.5)))
+          ..moveTo(x(12), y(6))
           ..lineTo(x(12), y(12))
-          ..lineTo(x(15.3), y(14.1));
+          ..lineTo(x(16), y(14));
       case MileafIconName.settings:
         // Eight-tooth gear outline with a round hub.
         final center = at(12, 12);
@@ -348,17 +395,12 @@ class _MileafIconPainter extends CustomPainter {
           ..moveTo(x(4.5), y(4.5))
           ..lineTo(x(19.5), y(19.5));
       case MileafIconName.leaf:
-        // 叶片（CL11：效率/续航）：两条对称三次贝塞尔围出轮廓——叶柄端
-        // (12,20.2) 向左上扫到叶尖 (12,4.2)，再镜像扫回；加一条中脉与一截
-        // 叶柄。不加密集叶脉，保证 16px 下仍读成叶子而不是网格。
         path
-          ..moveTo(x(12), y(20.2))
-          ..cubicTo(x(5.5), y(17.0), x(5.5), y(7.4), x(12), y(4.2))
-          ..cubicTo(x(18.5), y(7.4), x(18.5), y(17.0), x(12), y(20.2))
-          ..moveTo(x(12), y(20.2))
-          ..lineTo(x(12), y(6.4))
-          ..moveTo(x(12), y(20.2))
-          ..lineTo(x(12), y(21.6));
+          ..moveTo(x(5), y(18))
+          ..cubicTo(x(1), y(10), x(7), y(4), x(20), y(3))
+          ..cubicTo(x(21), y(15), x(17), y(22), x(7), y(19))
+          ..moveTo(x(3), y(22))
+          ..lineTo(x(15), y(9));
       case MileafIconName.thermometer:
         // 温度（CL11：环境）：竖向药丸球管 + 底部圆球 + 三条刻度横线。
         // 球管底 14.6 与圆球顶 14.5 相接，合成一支温度计。
@@ -412,5 +454,5 @@ class _MileafIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _MileafIconPainter old) =>
-      old.name != name || old.color != color;
+      old.name != name || old.color != color || old.stroke != stroke;
 }

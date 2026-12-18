@@ -44,13 +44,15 @@ void main() {
       () => 'Asia/Shanghai',
       statisticsInsights: true,
     );
-    // P06 结论卡：期间名 + DF3 区间（不再出现「本月 · 2026年10月」这类月份串）。
+    // Prism §5.5 结论卡头：期间名（'本月里程'）与 DF3 区间拆成两段 Text
+    // （不再出现「本月 · 2026年10月」这类月份串，也不再拼成一句）。
     await tester.scrollUntilVisible(
-      find.text('本月 10月1日\u201328日'),
+      find.text('本月里程'),
       80,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('本月 10月1日\u201328日'), findsOneWidget);
+    expect(find.text('本月里程'), findsOneWidget);
+    expect(find.text('10月1日\u201328日'), findsWidgets);
     expect(find.widgetWithText(ChoiceChip, '总览'), findsNothing);
     // Spec mobile-v1 §11：电耗整数（原值 187.5 提供，上屏 188）。
     await tester.scrollUntilVisible(find.textContaining('188 Wh/km'), 160);
@@ -73,26 +75,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BackButton), findsOneWidget);
     expect(find.textContaining('Asia/Shanghai'), findsNothing);
-    // D-AP12a-01：五个 W4 专题路由的宿主折叠已移除（区间进身份块、时区进
-    // 页尾「关于这些数据」）；long 路由仍由宿主折叠承载「精确窗口与时区
-    // 留在展开内容里」的同一口径（R30.4），在这里继续验证。
+    // 长期与其他专题一致，精确窗口与时区只在页尾说明展开后出现。
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('长期').hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.text('长期').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('数据说明'));
+    expect(find.textContaining('Asia/Shanghai'), findsNothing);
+    final time = find.text('时间与时区');
+    await tester.ensureVisible(time);
+    await tester.pumpAndSettle();
+    await tester.tap(time);
     await tester.pumpAndSettle();
     expect(find.textContaining('Asia/Shanghai'), findsWidgets);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('本月 10月1日\u201328日'),
+      find.text('本月里程'),
       -160,
       scrollable: find.byType(Scrollable).last,
     );
-    expect(find.text('本月 10月1日\u201328日'), findsOneWidget);
+    expect(find.text('本月里程'), findsOneWidget);
+    expect(find.text('10月1日\u201328日'), findsWidgets);
   });
   testWidgets('统计能力读取失败时仍可阅读旧统计', (tester) async {
     final client = MockClient((r) async {

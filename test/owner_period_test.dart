@@ -60,6 +60,15 @@ void main() {
     expect(find.textContaining('3月1日–14日'), findsWidgets);
     await app.selectTab(tester, '统计');
     final entry = find.byKey(const ValueKey('statistics-topic-补能'));
+    // Prism 统计页把专题入口排到焦点卡之后：懒加载列表里先滚到入口再居中。
+    if (entry.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        entry,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+    }
     await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
     await tester.pumpAndSettle();
     expect(

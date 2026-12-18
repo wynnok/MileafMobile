@@ -11,12 +11,13 @@ import 'support/hierarchy_probe.dart';
 
 /// AP04 内容语法（R21、R24、R25、R30、R31；§4 M06、M11）的组件合同。
 ///
-/// StateView 的整页图形尺寸未公开，测试用规格值 48（R31）。
-const double stateViewPageIconSize = 48;
+/// StateView 的整页图形尺寸未公开，测试用规格值 28（Prism S16.3：底座 56、
+/// 圆角 16、图标 28，替换 R31 时期的 80 圆盘 + 48 图标）。
+const double stateViewPageIconSize = 28;
 
 void main() {
   group('模块卡与分组卡（R24/PD02）', () {
-    testWidgets('模块卡：半径 20、内边 16、背板与墨水层分离', (tester) async {
+    testWidgets('模块卡：半径 22、内边 16、背板与墨水层分离', (tester) async {
       await pumpComponent(tester, const MileafModuleCard(child: Text('图表')));
       final material = tester.widget<Material>(
         find
@@ -27,7 +28,7 @@ void main() {
             .first,
       );
       expect(material.type, MaterialType.transparency);
-      expect(material.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      expect(material.borderRadius, BorderRadius.circular(MileafRadius.card));
       expect(material.elevation, 0, reason: '静态卡无阴影');
       final padding = tester.widget<Padding>(
         find
@@ -40,7 +41,7 @@ void main() {
       expect(padding.padding, const EdgeInsets.all(MileafSpace.cardPad));
     });
 
-    testWidgets('分组卡：半径 20、无阴影、默认无内边', (tester) async {
+    testWidgets('分组卡：半径 22、无阴影、默认无内边', (tester) async {
       await pumpComponent(tester, const MileafGroupCard(child: Text('设置组')));
       final material = tester.widget<Material>(
         find
@@ -51,7 +52,7 @@ void main() {
             .first,
       );
       expect(material.type, MaterialType.transparency);
-      expect(material.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      expect(material.borderRadius, BorderRadius.circular(MileafRadius.card));
       expect(material.elevation, 0);
     });
   });
@@ -198,51 +199,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets(
-      '单位随 R22：metric 用 subheadline、display 用 body，均为 textSecondary',
-      (tester) async {
-        await pumpComponent(
-          tester,
-          const MileafNumber(
-            value: '68',
-            unit: '%',
-            scale: MetricValueScale.metricMd,
-          ),
-        );
-        var text = tester.widget<Text>(
-          find
-              .descendant(
-                of: find.byType(MileafNumber),
-                matching: find.byType(Text),
-              )
-              .first,
-        );
-        var unitSpan = (text.textSpan! as TextSpan).children!.first as TextSpan;
-        expect(unitSpan.style?.fontSize, MileafType.subheadlineSize);
-        expect(unitSpan.style?.fontWeight, MileafType.weightRegular);
-        expect(unitSpan.style?.color, const MileafColors.dark().textSecondary);
+    testWidgets('V05：metricMd 配 13、display 配 16，均为 textSecondary', (
+      tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        const MileafNumber(
+          value: '68',
+          unit: '%',
+          scale: MetricValueScale.metricMd,
+        ),
+      );
+      var text = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byType(MileafNumber),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      var unitSpan = (text.textSpan! as TextSpan).children!.first as TextSpan;
+      expect(unitSpan.style?.fontSize, 13);
+      expect(unitSpan.style?.fontWeight, MileafType.weightMedium);
+      expect(unitSpan.style?.color, const MileafColors.dark().textSecondary);
 
-        await pumpComponent(
-          tester,
-          const MileafNumber(
-            value: '320',
-            unit: 'km',
-            scale: MetricValueScale.display,
-          ),
-        );
-        text = tester.widget<Text>(
-          find
-              .descendant(
-                of: find.byType(MileafNumber),
-                matching: find.byType(Text),
-              )
-              .first,
-        );
-        unitSpan = (text.textSpan! as TextSpan).children!.first as TextSpan;
-        expect(unitSpan.style?.fontSize, MileafType.bodySize);
-        expect(unitSpan.style?.color, const MileafColors.dark().textSecondary);
-      },
-    );
+      await pumpComponent(
+        tester,
+        const MileafNumber(
+          value: '320',
+          unit: 'km',
+          scale: MetricValueScale.display,
+        ),
+      );
+      text = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byType(MileafNumber),
+              matching: find.byType(Text),
+            )
+            .first,
+      );
+      unitSpan = (text.textSpan! as TextSpan).children!.first as TextSpan;
+      expect(unitSpan.style?.fontSize, 16);
+      expect(unitSpan.style?.color, const MileafColors.dark().textSecondary);
+    });
 
     testWidgets('三列网格：一行三格', (tester) async {
       await pumpComponent(
@@ -352,7 +352,7 @@ void main() {
   });
 
   group('状态与反馈（R31/M11）', () {
-    testWidgets('整页状态用 title2 与 48 图形；错误标题用 text 不用 error', (tester) async {
+    testWidgets('整页状态用 title2 与 28 图形；错误标题用 text 不用 error', (tester) async {
       await pumpComponent(
         tester,
         const StateView(
@@ -367,6 +367,11 @@ void main() {
       final icon = tester.widget<MileafIcon>(find.byType(MileafIcon));
       expect(icon.size, stateViewPageIconSize);
       expect(icon.color, const MileafColors.dark().error);
+      // Prism S16.3：柔和同色方底座 56、圆角 16。
+      expect(
+        tester.getSize(find.byType(MileafIcon)),
+        const Size.square(stateViewPageIconSize),
+      );
     });
 
     testWidgets('模块内状态用 headline 与 24 图形', (tester) async {
@@ -424,7 +429,7 @@ void main() {
   });
 
   group('车况卡（PD06）', () {
-    testWidgets('车况卡半径由 24 改 20', (tester) async {
+    testWidgets('车况卡半径由 24 改 22', (tester) async {
       await pumpComponent(
         tester,
         const MileafHero(child: SizedBox(height: 100, child: Text('320 km'))),
@@ -437,7 +442,7 @@ void main() {
             )
             .first,
       );
-      expect(material.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      expect(material.borderRadius, BorderRadius.circular(MileafRadius.card));
     });
   });
 

@@ -3,12 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/design/semantic.dart';
+import 'package:mileaf/src/design/tokens.dart';
 
 import 'support/map_key_fixture.dart';
 import 'charging_detail_test.dart' show app, fixture, initial, response;
 
 void main() {
-  testWidgets('充电详情：电量弧与功率曲线用电量域，读数配焦点底', (tester) async {
+  testWidgets('充电详情：电量弧与功率曲线用电量域，摘要焦点与读数分层', (tester) async {
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/charging-sessions/1')) {
         return response(fixture('charging-detail'));
@@ -24,20 +25,31 @@ void main() {
     await tester.tap(find.text('最近充电').hitTestable());
     await tester.pumpAndSettle();
 
-    final colors = MileafColors.of(tester.element(find.text('充入电量')));
     const energy = MileafDataDomain.energy;
 
     final arc = tester.widget<BatteryArc>(find.byType(BatteryArc));
     expect(arc.hue, energy.hue);
     expect(arc.onHero, isTrue);
+    final summary = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('charging-summary')),
+    );
+    expect(summary.hue, energy.hue);
+    expect(summary.solid, isTrue);
     expect(
       tester
-          .widgetList<MetricBlock>(find.byType(MetricBlock))
+          .widgetList<MetricColumn>(find.byType(MetricColumn))
           .firstWhere((block) => block.label == '充入电量')
           .hue,
-      isNull,
+      energy.hue,
     );
-    expect(colors.surface, isNot(const MileafColors.light().surface));
+    final focusColors = MileafColors.of(tester.element(find.text('充电摘要')));
+    expect(focusColors.surface, isNot(const MileafColors.light().surface));
+    final footerColors = MileafColors.of(tester.element(find.text('充入电量')));
+    expect(
+      footerColors.surface,
+      const MileafColors.light().surface,
+      reason: '卡尾回到普通内容面，费用与补录动作不继承反白',
+    );
     // CL01：功率曲线属 energy 域，整张图一个色相。
     await tester.scrollUntilVisible(find.byType(TimeSeriesChart), 300);
     expect(
@@ -61,12 +73,13 @@ void main() {
     await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
     await tester.tap(find.text('最近充电').hitTestable());
     await tester.pumpAndSettle();
-    // P05：电量环与「起始 → 结束」并排，三格是 充入电量 / 费用 / 时长。
     expect(find.byType(BatteryArc), findsOneWidget);
     expect(find.text('40% → 70%'), findsOneWidget);
     expect(find.text('充入电量'), findsOneWidget);
     expect(find.textContaining('kWh', findRichText: true), findsWidgets);
+    expect(find.text('电网用电'), findsOneWidget);
     expect(find.text('费用'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('1 小时'), 300);
     expect(find.text('1 小时'), findsOneWidget);
   });
 
@@ -91,12 +104,11 @@ void main() {
     await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
     await tester.tap(find.text('最近充电').hitTestable());
     await tester.pumpAndSettle();
-    // R04/P05：电量摘要进模块卡（页边 20 + 卡内 16 = 36），不再同底。
+    // Prism：页边 16 + 卡内 16 = 32，电量摘要仍在模块卡里（不是同底 hero）。
     expect(find.byType(MileafHero), findsNothing);
     final arc = tester.getRect(find.byType(BatteryArc));
-    expect(arc.left, 36);
-    // R29：环内只放数值，「电量」标签移到环外，组件因此比 88 高一行；
-    // 88 仍是电量弧本身的尺寸。
+    expect(arc.left, 32);
+    // R29：环内只放数值，「电量」标签移到环外；环本身仍是 size 尺寸。
     expect(
       tester
           .getRect(
@@ -108,27 +120,27 @@ void main() {
                 .first,
           )
           .height,
-      88,
+      MileafBatteryMetrics.size,
     );
     final title = tester.getRect(find.text('40% → 70%'));
     expect(title.left, arc.right + 16);
     final results = tester.getRect(
       find.textContaining('kWh', findRichText: true).first,
     );
-    expect(results.left, greaterThanOrEqualTo(36));
-    // 三格同排：充入电量、费用、时长的数值基线对齐。
+    expect(results.left, greaterThanOrEqualTo(32));
     expect(
       tester.getTopLeft(find.text('充入电量')).dy,
-      tester.getTopLeft(find.text('费用')).dy,
+      tester.getTopLeft(find.text('电网用电')).dy,
     );
     expect(
       tester.getTopLeft(find.text('费用')).dy,
-      tester.getTopLeft(find.text('时长')).dy,
+      greaterThan(tester.getBottomLeft(find.text('电网用电')).dy),
     );
+    expect(tester.getTopLeft(find.text('费用')).dx, results.left);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('A 200% 电量弧 88 且结果不溢出', (tester) async {
+  testWidgets('A 200% 电量弧取大字尺寸且结果不溢出', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -151,7 +163,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('最近充电').hitTestable(), 300);
     await tester.tap(find.text('最近充电').hitTestable());
     await tester.pumpAndSettle();
-    // 大字下电量弧收到 largeTextSize（72），数值移到环外，不溢出。
+    // 大字下电量弧收到 largeTextSize，数值移到环外，不溢出。
     expect(
       tester
           .getRect(
@@ -163,7 +175,7 @@ void main() {
                 .first,
           )
           .height,
-      72,
+      MileafBatteryMetrics.largeTextSize,
     );
     expect(tester.takeException(), isNull);
   });

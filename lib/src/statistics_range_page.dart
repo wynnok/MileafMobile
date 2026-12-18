@@ -28,15 +28,17 @@ class RangeObservationPage extends StatefulWidget {
     super.key,
     required this.context,
     this.expanded = false,
+    this.sectionBuilder,
   });
   final StatisticsInsightsContext context;
   final bool expanded;
+  final ObservationSectionBuilder? sectionBuilder;
   @override
   State<RangeObservationPage> createState() => _RangeObservationPageState();
 }
 
 class _RangeObservationPageState extends State<RangeObservationPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ReadingLifecycle<RangeObservationPage> {
   Map<String, dynamic>? data;
   String? error;
   bool loading = false;
@@ -84,9 +86,14 @@ class _RangeObservationPageState extends State<RangeObservationPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        mounted &&
-        readingNow &&
+    if (state == AppLifecycleState.resumed && mounted && readingNow) {
+      resumeReading();
+    }
+  }
+
+  @override
+  Future<void> resumeReading() async {
+    if (!loading &&
         (checkedAt == null ||
             widget.context.workspace.session
                     .now()
@@ -98,7 +105,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
         identity = currentIdentity;
         data = null;
       }
-      load();
+      await load();
     }
   }
 
@@ -191,6 +198,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
   /// R06：趋势图例用真实编码色样，区分月中位数折线与波动带。
   Widget _legend(BuildContext context) {
     final colors = context.colors;
+    final dataColor = MileafDataDomain.efficiency.solid(colors);
     final style = context.type.subheadline.copyWith(color: colors.textMuted);
     return Wrap(
       spacing: MileafSpace.s16,
@@ -200,7 +208,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: 16, height: 2, color: colors.accent),
+            Container(width: 16, height: 2, color: dataColor),
             const SizedBox(width: MileafSpace.s4),
             // R03：大字下图例文字换行重排，色样固定，不横向溢出。
             Flexible(child: Text(_monthlyMedian, style: style)),
@@ -213,7 +221,7 @@ class _RangeObservationPageState extends State<RangeObservationPage>
               width: 16,
               height: 10,
               decoration: BoxDecoration(
-                color: colors.accent.withValues(
+                color: dataColor.withValues(
                   alpha: MileafChartMetrics.areaMaxOpacity,
                 ),
                 borderRadius: BorderRadius.circular(MileafRadius.xs),
@@ -315,11 +323,14 @@ class _RangeObservationPageState extends State<RangeObservationPage>
   Widget build(BuildContext context) {
     final c = widget.context;
     if (c.features['range_observations'] != true) {
-      return StateView(
+      final unavailable = StateView(
+        compact: widget.sectionBuilder != null,
         kind: StateViewKind.empty,
         title: messages.unsupportedMessage('额定续航观察'),
         message: '站点未声明额定续航观察能力。',
       );
+      return widget.sectionBuilder?.call(unavailable, const [], false) ??
+          unavailable;
     }
     final d = data, totals = d?['totals'] as Map?;
     final rows = d == null
@@ -333,24 +344,60 @@ class _RangeObservationPageState extends State<RangeObservationPage>
         ? null
         : rows[selected.clamp(0, rows.length - 1)];
     final missingMonth = chosen == null || chosen['median_range_km'] is! num;
-    final content = <Widget>[
-      // 身份块：问题式标题 + 统计口径一句；刷新沿既有圆钮。
-      SectionHeader(
-        title: terms.ratedRange,
-        action: MileafIconButton(
-          icon: MileafIconName.refresh,
-          tooltip: '刷新续航观察',
-          onPressed: loading ? null : () => load(force: true),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: MileafSpace.s4),
-        child: Text(
-          '独立本地月窗口，逐月估算额定续航',
-          style: context.type.subheadline.copyWith(
-            color: context.colors.textSecondary,
+    final status = totals?['status'];
+    final empty = status == 'no_records' || status == 'insufficient_data';
+    final hasFocus = !empty && status != 'unsupported' && !missingMonth;
+    final monthPicker = ChipRow(
+      children: [
+        for (final m in [6, 12])
+          StatusChip(
+            label: '$m个月',
+            selected: months == m,
+            onTap: () {
+              if (m != months) {
+                setState(() {
+                  months = m;
+                  data = null;
+                });
+                load();
+              }
+            },
           ),
-        ),
+      ],
+    );
+    final content = <Widget>[
+      // 身份块（Prism S14.2）：二级页标题 title2 + 统计口径一句 + 刷新圆钮。
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  terms.ratedRange,
+                  style: context.type.title2.copyWith(
+                    color: context.colors.text,
+                  ),
+                ),
+                const SizedBox(height: MileafSpace.s4),
+                Text(
+                  '独立本地月窗口，逐月估算额定续航',
+                  style: context.type.subheadline.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: MileafSpace.s8),
+          MileafIconButton(
+            icon: MileafIconName.refresh,
+            tooltip: '刷新续航观察',
+            fill: MileafIconButtonFill.surface,
+            onPressed: loading ? null : () => load(force: true),
+          ),
+        ],
       ),
       if (loading) const MileafProgressLine(),
       if (error != null)
@@ -363,45 +410,97 @@ class _RangeObservationPageState extends State<RangeObservationPage>
             onAction: () => load(force: true),
           ),
         ),
-      if (d != null && totals?['status'] == 'unsupported')
+      if (status == 'unsupported')
         StateView(
           kind: StateViewKind.empty,
           title: messages.unsupportedMessage('额定续航观察'),
         )
-      else if (d != null && totals?['status'] == 'no_records')
-        // MG09 空态分档：无数据档现状句与建议动作走共享构造。
+      else if (empty) ...[
+        const SizedBox(height: MileafSpace.s12),
+        monthPicker,
         StateView(
           kind: StateViewKind.empty,
-          title: emptyStateCopy(EmptyStateTier.noData, object: '充电记录').status,
-          message: '换一个观察窗口，或继续记录充电。',
+          title: emptyStateCopy(
+            EmptyStateTier.noData,
+            object: status == 'no_records' ? '充电记录' : '有效续航样本',
+          ).status,
+          message: status == 'no_records'
+              ? '换一个观察窗口，或继续记录充电。'
+              : '有效样本不足时不推算额定续航。',
           actionLabel: '刷新',
           actionSemanticLabel: '重试读取续航观察',
           onAction: () => load(force: true),
-        )
-      else if (d != null && totals?['status'] == 'insufficient_data')
-        // 有效样本不足也是「无数据」档：样本缺失，不是失败。
-        StateView(
-          kind: StateViewKind.empty,
-          title: emptyStateCopy(EmptyStateTier.noData, object: '有效续航样本').status,
-          message: '有效样本不足时不推算额定续航。',
-          actionLabel: '刷新',
-          actionSemanticLabel: '重试读取续航观察',
-          onAction: () => load(force: true),
-        )
-      else ...[
-        // 结论卡：月中位数 metricLg + 必要限定（§6 第 2 步收紧内边到 12）。
+        ),
+      ] else ...[
+        // 专题摘要焦点卡（S14.2）：dwell 紫面承载「长期观察」，读数仍用
+        // efficiency 真实指标色；卡头 = 徽章 + 月中位数 + 观察月份，卡尾 =
+        // 发丝线 + P10/P90 两列辅助读数。
         Padding(
           padding: const EdgeInsets.only(top: MileafSpace.s12),
           child: MileafModuleCard.focused(
-            hue: missingMonth ? null : MileafDataDomain.efficiency.hue,
-            padding: const EdgeInsets.all(MileafSpace.cardInset),
-            child: MetricBlock(
-              label: _monthlyMedian,
-              value: missingMonth ? null : value(chosen['median_range_km']),
-              unit: 'km',
-              scale: MetricValueScale.metricLg,
-              note: missingMonth ? '暂无有效月样本' : copy.rangeSource,
-              semanticLabel: _conclusionSemantics(chosen),
+            hue: hasFocus ? MileafHue.mutedPlum : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Builder(
+                  builder: (headerContext) {
+                    final headerColors = headerContext.colors;
+                    return MileafPeriodHeader(
+                      label: _monthlyMedian,
+                      // 观测窗口（月数）由下方分段直接显示；具体月份的「本月未结束」
+                      // 只在读数头出现一次，避免同一句出现两遍。
+                      leading: MileafIcon(
+                        MileafIconName.battery,
+                        size: MileafIconMetrics.cardIcon,
+                        color: headerColors.textMuted,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                Semantics(
+                  container: true,
+                  label: _conclusionSemantics(chosen),
+                  excludeSemantics: true,
+                  child: MetricBlock(
+                    value: missingMonth
+                        ? null
+                        : value(chosen['median_range_km']),
+                    unit: 'km',
+                    scale: MetricValueScale.display,
+                    note: missingMonth ? '暂无有效月样本' : copy.rangeSource,
+                    hue: MileafDataDomain.efficiency.hue,
+                  ),
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                Builder(
+                  builder: (context) => Container(
+                    height: MileafStroke.painted,
+                    color: context.colors.lineStrong,
+                  ),
+                ),
+                const SizedBox(height: MileafSpace.s12),
+                MetricStrip(
+                  children: [
+                    MetricColumn(
+                      label: 'P10',
+                      value: chosen?['p10_range_km'] is num
+                          ? value(chosen?['p10_range_km'])
+                          : null,
+                      unit: 'km',
+                      hue: MileafDataDomain.efficiency.hue,
+                    ),
+                    MetricColumn(
+                      label: 'P90',
+                      value: chosen?['p90_range_km'] is num
+                          ? value(chosen?['p90_range_km'])
+                          : null,
+                      unit: 'km',
+                      hue: MileafDataDomain.efficiency.hue,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -413,24 +512,17 @@ class _RangeObservationPageState extends State<RangeObservationPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ChipRow(
-                  children: [
-                    for (final m in [6, 12])
-                      StatusChip(
-                        label: '$m个月',
-                        selected: months == m,
-                        onTap: () {
-                          if (m != months) {
-                            setState(() {
-                              months = m;
-                              data = null;
-                            });
-                            load();
-                          }
-                        },
-                      ),
-                  ],
+                // 卡头 = 图标 + 走势内容（月中位数与 P10–P90 波动带）；页标题
+                // 已经是页名，卡头不再重复它（详情页同构，见 R29）。
+                MileafPeriodHeader(
+                  label: _monthlyMedian,
+                  leading: MileafIconBadge(
+                    MileafIconName.battery,
+                    hue: MileafDataDomain.efficiency.hue,
+                  ),
                 ),
+                const SizedBox(height: MileafSpace.s8),
+                monthPicker,
                 if (rows.isNotEmpty) ...[
                   const SizedBox(height: MileafSpace.s12),
                   Builder(
@@ -541,13 +633,17 @@ class _RangeObservationPageState extends State<RangeObservationPage>
                     label: 'P10',
                     // CL01：续航分位数属 efficiency 域。
                     hue: MileafDataDomain.efficiency.hue,
-                    value: value(chosen?['p10_range_km']),
+                    value: chosen?['p10_range_km'] is num
+                        ? value(chosen?['p10_range_km'])
+                        : null,
                     unit: 'km',
                   ),
                   StatisticsTopicFact(
                     label: 'P90',
                     hue: MileafDataDomain.efficiency.hue,
-                    value: value(chosen?['p90_range_km']),
+                    value: chosen?['p90_range_km'] is num
+                        ? value(chosen?['p90_range_km'])
+                        : null,
                     unit: 'km',
                   ),
                 ],
@@ -555,13 +651,16 @@ class _RangeObservationPageState extends State<RangeObservationPage>
             },
           ),
         ],
-        _notes(context, rows),
+        if (widget.sectionBuilder == null) _notes(rows),
       ],
     ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: content,
     );
+    if (widget.sectionBuilder case final buildSection?) {
+      return buildSection(body, _groups(rows), hasFocus);
+    }
     if (compact) return body;
     // R01：专题主体沿共享内容限宽560，与其他专题页一致；compact分支保留。
     return MileafContent(
@@ -605,47 +704,47 @@ class _RangeObservationPageState extends State<RangeObservationPage>
   }
 
   /// R30：页尾「关于这些数据」五类；服务端原值只进技术详情（可复制）。
-  Widget _notes(BuildContext context, List<Map<String, dynamic>> rows) {
+  Widget _notes(List<Map<String, dynamic>> rows) => Padding(
+    padding: const EdgeInsets.only(top: MileafSpace.section),
+    child: MileafDataNotes(groups: _groups(rows)),
+  );
+
+  List<MileafDataNoteGroup> _groups(List<Map<String, dynamic>> rows) {
     final d = data;
     final calendar = widget.context.workspace.calendar;
-    return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.section),
-      child: MileafDataNotes(
-        groups: [
-          if (d != null) ...[
-            const MileafDataNoteGroup(
-              category: DataNoteCategory.caliber,
-              note: '固定使用额定续航和仪表电量，同点电量 20–90%；先求单次充电中位数，再求每日中位数和月分位数。筛选阈值为首版产品规则，非显著性或健康检测标准。此窗口独立于首页期间；不代表 SOH、容量或衰减。',
-            ),
-            if (rows.isNotEmpty)
-              MileafDataNoteGroup(
-                category: DataNoteCategory.records,
-                note: [
-                  for (final row in rows)
-                    '${copy.formatMonth(_local(row['bucket_start']), widget.context.workspace.session.now())}：有效天数 ${(row['coverage'] as Map?)?['valid_days'] ?? 0} 天、有效会话 ${(row['coverage'] as Map?)?['valid_sessions'] ?? 0} 次、有效采样 ${(row['coverage'] as Map?)?['valid_points'] ?? 0} 点',
-                ].join('\n'),
-              ),
-            MileafDataNoteGroup(
-              category: DataNoteCategory.time,
-              note:
-                  '所有时间按站点日历显示，统计时区 ${calendar?.identifier ?? '—'}；观察窗口为 $months 个独立本地月。',
-            ),
-            MileafDataNoteGroup(
-              category: DataNoteCategory.source,
-              note:
-                  '查询生成于 ${copy.formatPrecise(_local(d['as_of']))}（非采样时间）${d['first_observed_at'] == null ? '' : '；窗口内首次有效采样 ${copy.formatPrecise(_local(d['first_observed_at']))}'}。首次有效采样仅限查询窗口，不是新车基线。',
-            ),
-            MileafDataNoteGroup(
-              category: DataNoteCategory.technical,
-              copyable: true,
-              // copy-guard: technical — 算法版本与查询原值只在技术详情出现。
-              note:
-                  'method session-day-rated-range-v1 v1；range_kind rated；soc_source battery_level；time_basis ended_at；months $months；from ${d['query']['from']}；to ${d['query']['to']}；tz ${calendar?.identifier ?? '—'}',
-            ),
-          ],
-        ],
-      ),
-    );
+    return [
+      if (d != null) ...[
+        const MileafDataNoteGroup(
+          category: DataNoteCategory.caliber,
+          note: '固定使用额定续航和仪表电量，同点电量 20–90%；先求单次充电中位数，再求每日中位数和月分位数。筛选阈值为首版产品规则，非显著性或健康检测标准。此窗口独立于首页期间；不代表 SOH、容量或衰减。',
+        ),
+        if (rows.isNotEmpty)
+          MileafDataNoteGroup(
+            category: DataNoteCategory.records,
+            note: [
+              for (final row in rows)
+                '${copy.formatMonth(_local(row['bucket_start']), widget.context.workspace.session.now())}：有效天数 ${(row['coverage'] as Map?)?['valid_days'] ?? 0} 天、有效会话 ${(row['coverage'] as Map?)?['valid_sessions'] ?? 0} 次、有效采样 ${(row['coverage'] as Map?)?['valid_points'] ?? 0} 点',
+            ].join('\n'),
+          ),
+        MileafDataNoteGroup(
+          category: DataNoteCategory.time,
+          note:
+              '所有时间按站点日历显示，统计时区 ${calendar?.identifier ?? '—'}；观察窗口为 $months 个独立本地月。',
+        ),
+        MileafDataNoteGroup(
+          category: DataNoteCategory.source,
+          note:
+              '查询生成于 ${copy.formatPrecise(_local(d['as_of']))}（非采样时间）${d['first_observed_at'] == null ? '' : '；窗口内首次有效采样 ${copy.formatPrecise(_local(d['first_observed_at']))}'}。首次有效采样仅限查询窗口，不是新车基线。',
+        ),
+        MileafDataNoteGroup(
+          category: DataNoteCategory.technical,
+          copyable: true,
+          // copy-guard: technical — 算法版本与查询原值只在技术详情出现。
+          note:
+              'method session-day-rated-range-v1 v1；range_kind rated；soc_source battery_level；time_basis ended_at；months $months；from ${d['query']['from']}；to ${d['query']['to']}；tz ${calendar?.identifier ?? '—'}',
+        ),
+      ],
+    ];
   }
 }
 
@@ -797,19 +896,25 @@ class _RangePainter extends CustomPainter {
     double x(int i) => (i + .5) * plotWidth / rows.length;
     double y(num n) => plotBottom - (n.toDouble() - low) / span * plotHeight;
     // R06.5：基线加至多3条轻细网格线，只有数据/选中线需要高对比。
-    canvas.drawLine(
-      Offset(0, plotBottom),
-      Offset(plotWidth, plotBottom),
-      Paint()..color = colors.line,
-    );
-    for (var i = 1; i < tickPainters.length; i++) {
+    for (var i = 0; i < tickPainters.length; i++) {
       final value = low + span * i / (scale.tickCount - 1);
       final gridY = y(value);
-      if (gridY >= plotTop) {
+      if (value == 0) {
         canvas.drawLine(
           Offset(0, gridY),
           Offset(plotWidth, gridY),
-          Paint()..color = colors.line,
+          Paint()
+            ..color = colors.lineStrong
+            ..strokeWidth = 1,
+        );
+      } else if (gridY >= plotTop) {
+        drawTopicGridLine(
+          canvas,
+          Offset(0, gridY),
+          Offset(plotWidth, gridY),
+          Paint()
+            ..color = colors.lineStrong
+            ..strokeWidth = 1,
         );
       }
     }
@@ -827,7 +932,7 @@ class _RangePainter extends CustomPainter {
     var lastKey = '';
     for (final key in xPainters.keys.toList()..sort()) {
       final (p, text) = xPainters[key]!;
-      if (text == lastKey) continue;
+      if (text == lastKey || p.width > plotWidth) continue;
       final center = x(key);
       final left = (center - p.width / 2).clamp(0.0, plotWidth - p.width);
       // R06.3：轴标签以可读为先，与前一个重叠时跳过。
@@ -843,6 +948,7 @@ class _RangePainter extends CustomPainter {
         rows[i]['sample_status'] == 'adequate' &&
         rows[i]['p10_range_km'] is num &&
         rows[i]['p90_range_km'] is num;
+    final dataColor = MileafDataDomain.efficiency.solid(colors);
     for (var i = 1; i < rows.length; i++) {
       if (adequate(i - 1) && adequate(i)) {
         final a = rows[i - 1], r = rows[i];
@@ -855,7 +961,7 @@ class _RangePainter extends CustomPainter {
         canvas.drawPath(
           band,
           Paint()
-            ..color = colors.accent.withValues(
+            ..color = dataColor.withValues(
               alpha: MileafChartMetrics.areaMaxOpacity,
             ),
         );
@@ -865,7 +971,7 @@ class _RangePainter extends CustomPainter {
           Offset(x(i - 1), y(rows[i - 1]['median_range_km'] as num)),
           Offset(x(i), y(rows[i]['median_range_km'] as num)),
           Paint()
-            ..color = colors.accent
+            ..color = dataColor
             ..strokeWidth = MileafChartMetrics.lineStroke
             ..strokeCap = StrokeCap.round,
         );
@@ -879,7 +985,7 @@ class _RangePainter extends CustomPainter {
         Offset(lineX, plotTop),
         Offset(lineX, plotBottom),
         Paint()
-          ..color = colors.textSecondary
+          ..color = colors.accent
           ..strokeWidth = MileafChartGrammar.selectionLine,
       );
     }
@@ -892,17 +998,24 @@ class _RangePainter extends CustomPainter {
           MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
           Paint()..color = colors.surface,
         );
+        canvas.drawCircle(
+          point,
+          MileafChartGrammar.selectionDot,
+          Paint()
+            ..color = colors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = MileafChartGrammar.selectionRing,
+        );
+      } else {
+        canvas.drawCircle(
+          point,
+          MileafChartMetrics.pointRadius,
+          Paint()
+            ..color = dataColor
+            ..style = adequate(i) ? PaintingStyle.fill : PaintingStyle.stroke
+            ..strokeWidth = MileafChartMetrics.lineStroke,
+        );
       }
-      canvas.drawCircle(
-        point,
-        i == selection
-            ? MileafChartGrammar.selectionDot
-            : MileafChartMetrics.pointRadius,
-        Paint()
-          ..color = colors.accent
-          ..style = adequate(i) ? PaintingStyle.fill : PaintingStyle.stroke
-          ..strokeWidth = MileafChartMetrics.lineStroke,
-      );
     }
     for (final (p, _) in xPainters.values) {
       p.dispose();
@@ -919,6 +1032,7 @@ class _RangePainter extends CustomPainter {
       old.largeText != largeText ||
       old.textScaler != textScaler ||
       old.axisStyle != axisStyle ||
+      old.colors != colors ||
       old.scale != scale ||
       old.axisPad != axisPad;
 }

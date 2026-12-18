@@ -164,12 +164,7 @@ Future<void> _pump(
   );
   await tester.tap(find.text('长期').first);
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.text(topic == 'range' ? '展开长期续航' : '展开停放观察').hitTestable(),
-    100,
-    scrollable: find.byType(Scrollable).last,
-  );
-  await tester.tap(find.text(topic == 'range' ? '展开长期续航' : '展开停放观察').first);
+  if (topic == 'parking') await tester.ensureVisible(find.text('停车电量变化'));
   await tester.pumpAndSettle();
 }
 

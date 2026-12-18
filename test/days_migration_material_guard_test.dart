@@ -14,7 +14,6 @@ void main() {
     'page_bar.dart', // R14/R26 二级导航磨砂，Chrome 层
     'components.dart', // barrel 转发导出，非消费
     'pull_down.dart', // CL30/CL31：浮层菜单玻璃，浮层不是内容层
-    'sheet.dart', // 仅浮动选择器使用有界背景取样
     'battery_arc.dart', // 仅概览车况的电量仪表镜片
   };
   const tintFiles = {

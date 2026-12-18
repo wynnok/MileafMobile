@@ -76,10 +76,13 @@ void main() {
   testWidgets('概览图表读值区给出选中日、参照与差值', (tester) async {
     final semantics = tester.ensureSemantics();
     await openOverview(tester, currency: 'CNY');
-    // R29/CP04：读数头三行——数值（值 + 单位）、参照与差值一句、日期（DF1）。
+    // Prism S05.4：读数头收成一行「日期 读数」；参照与整期差值写在趋势卡
+    // 顶部，读数头不再占三行。
     expect(inReading('60 km'), findsOneWidget);
-    const reference = '上月同期 9月1日–26日 55.4 km，多 4.6 km';
-    expect(inChart(reference), findsOneWidget, reason: '第三行仍是可见读数的一行');
+    expect(inReading('10月26日'), findsOneWidget, reason: '读数头日期用站点日历');
+    // 整期差值用「多/少 + 百分比」写在卡顶一句，读数头不再承载第三行。
+    expect(find.textContaining('比上月同期多'), findsOneWidget, reason: '整期差值只在卡顶一句');
+    expect(inChart('上月同期 9月1日–26日'), findsOneWidget, reason: '图例仍标明参照序列的真实区间');
     expect(
       readingLabel(tester),
       allOf(contains('9月1日–26日 55.4 km'), contains('多 4.6 km')),
@@ -87,11 +90,9 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(RegExp(r'多 4.6 km')),
-      findsOneWidget,
-      reason: '可见第三行不进语义树：差值只由 live region 说一次',
+      findsWidgets,
+      reason: '差值既进 live region，也随整期比较句进语义树',
     );
-    // 日期行按站点日历（Asia/Shanghai）的墙钟写：选中桶是 10月26日。
-    expect(inReading('10月26日'), findsOneWidget, reason: '读数头日期用站点日历');
     // CP11：可见的「点按读值」提示删除，改由图表语义提示承载。
     expect(find.text('点按读值'), findsNothing);
     expect(
@@ -122,8 +123,12 @@ void main() {
       findsOneWidget,
     );
     expect(inReading('158 Wh/km'), findsOneWidget, reason: '读数带单位');
-    const reference = '上月同期 9月1日–26日 166 Wh/km，少 8 Wh/km';
-    expect(inChart(reference), findsOneWidget, reason: '第三行仍是可见读数的一行');
+    // 电耗自身的整期比较仍有一句可见说明（卡顶那句是整期里程的同期比较）。
+    expect(
+      find.textContaining('电耗比上月同期低'),
+      findsOneWidget,
+      reason: '指标自身的比较句仍然可见',
+    );
     expect(
       readingLabel(tester),
       allOf(contains('9月1日–26日 166 Wh/km'), contains('少 8 Wh/km')),
@@ -131,8 +136,8 @@ void main() {
     );
     expect(
       find.bySemanticsLabel(RegExp(r'少 8 Wh/km')),
-      findsOneWidget,
-      reason: '可见第三行不进语义树：差值只由 live region 说一次',
+      findsWidgets,
+      reason: '差值既进 live region，也随整期比较句进语义树',
     );
     expect(inReading('10月26日'), findsOneWidget, reason: '读数头日期用站点日历');
     expect(tester.takeException(), isNull);
@@ -167,18 +172,12 @@ void main() {
       find.byType(TimeSeriesChart).first,
     );
     expect(chart.unit, 'km');
-    // P01/R21.4：区间只在期间卡标签出现一次，图表头不再有副标题区间。
+    // Prism S05.4：卡头承担「本月驾驶 + 区间」，图内不再重复标题行；
+    // 区间全页只出现一次（PeriodHeader 的 range）。
+    expect(chart.showHeading, isFalse, reason: '图内标题行由卡头取代');
     expect(chart.subtitle, isNull, reason: '区间不再重复出现在图表头');
-    final frame = find.byType(TimeSeriesChart).first;
-    final title = tester.getRect(
-      find.descendant(of: frame, matching: find.text('每日里程')),
-    );
-    final unit = tester.getRect(
-      find.descendant(of: frame, matching: find.text('km')),
-    );
-    // 名称 → 度量同一行，单位紧贴标题。
-    expect(unit.center.dy, closeTo(title.center.dy, 2));
-    expect(unit.left, greaterThan(title.right));
+    expect(find.text('本月驾驶'), findsOneWidget);
+    expect(find.text('每日里程'), findsNothing, reason: '图内不再重复一行名称');
     expect(find.text('10月1日–26日'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

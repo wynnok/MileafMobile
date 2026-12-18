@@ -201,7 +201,8 @@ void main() {
       );
       for (final label in ['状态始于 昨天 23:10', '电量与续航记录于 3月15日 08:32']) {
         expect(find.bySemanticsLabel(RegExp(label)), findsOneWidget);
-        expect(tester.widget<Text>(find.text(label)).maxLines, isNull);
+        final visible = find.text(label.replaceFirst(' ', '\n'));
+        expect(tester.widget<Text>(visible).maxLines, isNull);
       }
       expect(tester.takeException(), isNull);
       semantics.dispose();
@@ -239,7 +240,11 @@ void main() {
         if (value != 'charging') summary['charging_power_kw'] = null;
         await pumpP01(tester, summary: summary);
         expect(find.text(label), findsOneWidget);
-        expect(find.text('状态始于 今天 19:00'), findsOneWidget);
+        // Prism：状态时间行带状态词——充电态说「充电始于」，其余沿用「状态始于」。
+        expect(
+          find.text('${value == 'charging' ? '充电' : '状态'}始于 今天 19:00'),
+          findsOneWidget,
+        );
         expect(find.text('电量与续航记录于 3月15日 19:55'), findsOneWidget);
         expect(_statusIcon(icon), findsOneWidget, reason: '状态图形跟随状态');
         expect(

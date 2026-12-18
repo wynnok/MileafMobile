@@ -270,6 +270,9 @@ void main() {
     expect(requests.length, requestCount);
     await tester.scrollUntilVisible(find.text('净 / 毛电耗'), 250);
     expect(find.text('净 / 毛电耗'), findsOneWidget);
+    for (final label in ['净电耗', '毛电耗']) {
+      expect(find.byKey(ValueKey('chart-legend-mark-$label')), findsOneWidget);
+    }
     expect(tester.takeException(), isNull);
   });
   testWidgets('统计换区间失败后前台不能被旧区间有效缓存阻止恢复', (tester) async {

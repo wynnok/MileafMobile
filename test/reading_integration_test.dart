@@ -423,7 +423,8 @@ void main() {
     await reveal(tester, find.text('加载更多行程'));
     await tester.tap(find.text('加载更多行程'));
     await tester.pumpAndSettle();
-    expect(find.text('旧 起点 → 旧 终点'), findsWidgets);
+    expect(find.text('旧 起点'), findsWidgets);
+    expect(find.text('旧 终点'), findsWidgets);
     final oldOffset = tabOffset(tester, DrivesPage);
 
     // Replace the site from settings; the new site serves its own records.
@@ -443,8 +444,10 @@ void main() {
       isFalse,
       reason: '换站点不保留旧阅读期间',
     );
-    expect(find.text('新 起点 → 新 终点'), findsWidgets);
-    expect(find.text('旧 起点 → 旧 终点'), findsNothing);
+    expect(find.text('新 起点'), findsWidgets);
+    expect(find.text('新 终点'), findsWidgets);
+    expect(find.text('旧 起点'), findsNothing);
+    expect(find.text('旧 终点'), findsNothing);
     expect(find.text('加载更多行程'), findsOneWidget);
     expect(
       tabOffset(tester, DrivesPage),

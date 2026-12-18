@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mileaf/src/design/components/components.dart';
 
 import 'charging_cost_test.dart'
     show CostSite, pumpCostApp, openCostSheet, tapCostAction;
@@ -34,7 +35,7 @@ void main() {
       await tester.tap(find.text('充电').last);
       await tester.pumpAndSettle();
       await openCostSheet(tester);
-      expect(find.bySemanticsLabel(RegExp('单价（CNY/kWh）')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('充电单价（CNY/kWh）')), findsWidgets);
       expect(
         tester.getSize(find.byTooltip('关闭费用补录')).shortestSide,
         greaterThanOrEqualTo(44),
@@ -142,7 +143,10 @@ void main() {
                 );
               } else {
                 await openCostSheet(tester);
-                expect(find.text('单价（CNY/kWh）'), findsOneWidget);
+                final inputUnit = scenario == 'unknown'
+                    ? '账本币种/kWh'
+                    : 'CNY/kWh';
+                expect(find.text('单价（$inputUnit）'), findsOneWidget);
                 if (scenario != 'empty') {
                   await tester.enterText(
                     find.byType(TextField),
@@ -190,7 +194,10 @@ void main() {
                   tester.view.viewInsets = FakeViewPadding(
                     bottom: u01 ? 300 : 280,
                   );
-                  await tester.tap(find.byType(TextField));
+                  await tester.pumpAndSettle();
+                  await tester.ensureVisible(find.byType(TextField));
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.byType(TextField).hitTestable());
                   await tester.pumpAndSettle();
                 }
               }
@@ -204,6 +211,21 @@ void main() {
               '$output/$name.png',
             );
             saved++;
+            if (scenario == 'maximum') {
+              await Scrollable.ensureVisible(
+                tester.element(find.text('¥999,')),
+                alignment: 0.4,
+              );
+              await tester.pumpAndSettle();
+              for (final group in ['¥999,', '998,', '990,', '000.01']) {
+                expect(find.text(group).hitTestable(), findsOneWidget);
+              }
+              await saveRenderPng(
+                tester,
+                find.byKey(boundary),
+                '$output/$name-amount.png',
+              );
+            }
             if (scenario != 'list' && scenario != 'detail') {
               final action = scenario == 'blocked'
                   ? '重新检查'
@@ -224,7 +246,7 @@ void main() {
                 await tester.tapAt(tester.getCenter(find.text(action).last));
                 await tester.pumpAndSettle();
                 expect(site.writes, hasLength(1));
-                expect(find.text('充电单价'), findsNothing);
+                expect(find.byType(MileafSheetFrame), findsNothing);
               }
             }
           }

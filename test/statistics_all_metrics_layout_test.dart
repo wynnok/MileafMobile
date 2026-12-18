@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/design/tokens.dart';
+import 'package:mileaf/src/design/semantic.dart';
 
 import 'apple_polish_ap11_test.dart' show insightsClient;
 import 'statistics_test.dart' show openStats;
@@ -47,7 +48,13 @@ Future<void> openAllMetrics(
   await tester.scrollUntilVisible(
     find.widgetWithText(TextButton, '全部指标').hitTestable(),
     300,
-    scrollable: find.byType(Scrollable).last,
+    scrollable: find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        )
+        .last,
   );
   await tester.tap(find.widgetWithText(TextButton, '全部指标'));
   await tester.pumpAndSettle();
@@ -69,6 +76,21 @@ Finder get noteRows =>
     find.descendant(of: notesSection, matching: find.byType(MileafDisclosure));
 
 void main() {
+  testWidgets('V10 全部指标与总览专题图标同域', (tester) async {
+    await openAllMetrics(tester);
+    expect(
+      tester
+          .widgetList<MileafGroupRow>(find.byType(MileafGroupRow))
+          .map((row) => row.hue),
+      [
+        MileafHue.plum,
+        MileafHue.teal,
+        MileafHue.mint,
+        MileafHue.mutedPlum,
+        null,
+      ],
+    );
+  });
   testWidgets('页首：指标卡从导航栏下方 8 起排，不贴导航栏', (tester) async {
     await openAllMetrics(tester);
     final bar = tester.getRect(find.byType(AppBar));

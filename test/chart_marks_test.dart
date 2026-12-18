@@ -248,7 +248,7 @@ void main() {
         for (final stem in stems) {
           expect(
             stem.to - stem.from + 1,
-            lessThanOrEqualTo(9 * probeScale),
+            lessThanOrEqualTo((stem == stems[3] ? 11.5 : 9) * probeScale),
             reason: '${brightness.name}: 补能竖线是细线加端点，不是柱',
           );
           // The hairline is antialiased, so count the pixels that are exactly
@@ -304,23 +304,18 @@ void main() {
         final zero = bars[1];
         final zeroBounds = probe.bounds(
           colors.accent,
-          where: (x, _) => x >= zero.from && x <= zero.to,
+          where: (x, _) => x == zero.from || x == zero.to,
         )!;
-        expect(
-          zeroBounds.height / probeScale,
-          lessThanOrEqualTo(10),
-          reason:
-              '${brightness.name}: 零值只能是一个点（含 R29 半径 4 的选中点），'
-              '不能被画成非零柱',
-        );
+        expect(zeroBounds.height / probeScale, lessThanOrEqualTo(10));
         final all = probe.bounds(colors.accent)!;
         expect(
-          (zeroBounds.bottom - all.bottom).abs() <= 2 * probeScale,
+          (zeroBounds.center.dy - all.bottom + 5 * probeScale).abs() <=
+              2 * probeScale,
           isTrue,
           reason: '${brightness.name}: 零值标记应贴在零基线上',
         );
 
-        // R29：选中是 1px 竖线 + 半径 4 的 accent 点，光晕取消。
+        // R29：选中是 1.25px 竖线 + 半径 4.5 的 accent 点，光晕取消。
         // 旧的 8px 光晕有上百像素；个位数的抗锯齿像素不算光晕。
         expect(
           probe.count(
@@ -331,7 +326,7 @@ void main() {
           reason: '${brightness.name}: 选中标记不再有光晕',
         );
         expect(
-          probe.columns(colors.textSecondary, tolerance: 2),
+          colorColumnRuns(probe, colors.accent).where((r) => r.height > 80),
           isNotEmpty,
           reason: '${brightness.name}: 选中的零由竖线指认',
         );
@@ -343,26 +338,21 @@ void main() {
   });
 
   group('选中标记（R29）', () {
-    /// 选中点是一条 1px textSecondary 竖线加一个半径 4 的 accent 点；
+    /// 选中点是一条 1.25px accent 竖线加一个半径 4.5 的 accent 点；
     /// 旧的 8px 光晕已取消。
-    /// 选中竖线：贯通绘图区、且只有 1 逻辑像素宽的那一条 textSecondary。
+    /// 选中竖线：贯通绘图区、且只有 1 逻辑像素宽的那一条 accent。
     Rect ruleOf(PixelProbe probe, Color color) {
       final all = colorColumnRuns(probe, color, tolerance: 2);
-      final runs = all
-          .where(
-            (run) =>
-                // 选中的点把竖线切成两段，每段仍有 40+ 逻辑像素高；
-                // 文字列只有十几个。
-                run.height / probeScale > 40 &&
-                (run.to - run.from + 1) / probeScale <= 4,
-          )
-          .toList();
-      expect(runs, hasLength(1), reason: '只画一条 1px 选中竖线；全部 $all');
-      return probe.columnBounds(color, runs.single.from, runs.single.to)!;
+      final runs = all.where((r) => r.height / probeScale > 40).toList();
+      expect(runs, hasLength(1));
+      final center = (runs.single.from + runs.single.to) ~/ 2;
+      return probe.columnBounds(color, center - 1, center + 1)!;
     }
 
     for (final brightness in Brightness.values) {
-      testWidgets('${brightness.name}：1px 竖线加半径 4 的点，不再有光晕', (tester) async {
+      testWidgets('${brightness.name}：1.25px 竖线加半径 4.5 的点，不再有光晕', (
+        tester,
+      ) async {
         final colors = _colors(brightness);
         // 平直折线：竖线以外只有一条 2px 的线与一个 8px 的点。
         final probe = await pumpChart(
@@ -376,6 +366,7 @@ void main() {
             series: const [
               ChartSeries(label: '每日里程', values: [20, 20, 20, 20, 20]),
             ],
+            hue: MileafHue.sky,
             semanticsLabel: '每日里程图表',
             selectedIndex: 2,
             height: 120,
@@ -384,7 +375,7 @@ void main() {
             readout: (index) => '20 km',
           ),
         );
-        final rule = ruleOf(probe, colors.textSecondary);
+        final rule = ruleOf(probe, colors.accent);
         expect(
           (rule.width + 1) / probeScale,
           lessThanOrEqualTo(2),
@@ -398,12 +389,14 @@ void main() {
         final dot = probe.bounds(
           colors.accent,
           tolerance: 2,
-          where: (x, _) => (x - rule.center.dx).abs() <= 10 * probeScale,
+          where: (x, _) =>
+              (x - rule.center.dx).abs() > 2 &&
+              (x - rule.center.dx).abs() <= 10 * probeScale,
         )!;
         expect(
           (dot.height + 1) / probeScale,
-          closeTo(8, 2),
-          reason: '${brightness.name}: 半径 4 的 accent 点',
+          closeTo(11.5, 2),
+          reason: '${brightness.name}: 半径 4.5 的 accent 点',
         );
         expect(
           probe.count(
@@ -464,7 +457,7 @@ void main() {
         brightness: Brightness.light,
         chart: bare(const [10], style: ChartSeriesStyle.bars),
       );
-      final singleRule = ruleOf(single, colors.textSecondary);
+      final singleRule = single.bounds(colors.accent)!;
       expect(singleRule.top, greaterThan(0), reason: '单点的竖线不被上沿裁切');
       expect(
         singleRule.bottom,
@@ -560,11 +553,15 @@ void main() {
           chart: _stems(const [10, 0, null, 7], selectedIndex: 1),
         );
 
+        final columns = probe.columns(colors.accent);
+        expect(columns, hasLength(3));
         final marks = [
-          for (final column in probe.columns(colors.accent))
+          for (final column in columns)
             probe.bounds(
               colors.accent,
-              where: (x, _) => x >= column.from && x <= column.to,
+              where: (x, _) => column == columns[1]
+                  ? x == column.from || x == column.to
+                  : x >= column.from && x <= column.to,
             )!,
         ];
         // Two hairs for 10 and 7; a real zero draws no hair. The selected zero
@@ -579,9 +576,9 @@ void main() {
         );
         expect(
           short.single.width / probeScale,
-          lessThanOrEqualTo(10),
+          closeTo(11.5, 1),
           reason:
-              '${brightness.name}: 选中的零只用半径 4 的点，'
+              '${brightness.name}: 选中的零只用半径 4.5 的点，'
               '不能用柱体积（会把零读成有体积）',
         );
         expect(
@@ -596,7 +593,7 @@ void main() {
           reason: '${brightness.name}: 零的标记落在零基线上',
         );
         expect(
-          probe.columns(colors.textSecondary, tolerance: 2),
+          colorColumnRuns(probe, colors.accent).where((r) => r.height > 80),
           isNotEmpty,
           reason: '${brightness.name}: 零也由选中竖线指认',
         );

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'appearance.dart';
 import 'reading_scope.dart';
 import 'design/components/button.dart';
+import 'design/components/icon_badge.dart';
 import 'design/components/sheet.dart';
 import 'design/components/module.dart';
 import 'design/components/nav_bar.dart';
@@ -11,6 +12,7 @@ import 'design/icons.dart';
 import 'design/layout.dart';
 import 'design/semantic.dart';
 import 'design/tokens.dart';
+import 'design/typography.dart';
 import 'session.dart';
 import 'charging_page.dart';
 import 'charging_detail.dart';
@@ -367,6 +369,9 @@ class _VehicleSheet extends StatelessWidget {
 
   /// P16：车辆行显示完整名称与「Model Y，尾号 0002」类区分信息（CP09.1 用逗号，
   /// 不用「·」拼接）；当前车辆尾部勾选；刷新车辆列表是弹层底部文字按钮。
+  /// 刷新入口的 tooltip 与可见文字共用同一条文案（读屏不再朗读另一个短词）。
+  static const _refreshLabel = '刷新车辆列表';
+
   static String _label(Vehicle vehicle) =>
       vehicle.name?.trim().isNotEmpty ?? false
       ? vehicle.name!.trim()
@@ -374,7 +379,6 @@ class _VehicleSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return ListenableBuilder(
       listenable: session,
       builder: (context, _) => Column(
@@ -387,24 +391,15 @@ class _VehicleSheet extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final vehicle in session.vehicles)
-                  MileafGroupRow(
-                    // CL12/CL13：车辆行的身份图标固定为 car（20，行首），取色由
-                    // 行组件给出（中性 textSecondary）——本页不引入数据身份色相。
-                    leading: MileafIconName.car,
-                    title: _label(vehicle),
+                for (final (index, vehicle) in session.vehicles.indexed)
+                  _VehicleRow(
+                    label: _label(vehicle),
                     // 无名称时区分信息就是名称，不再重复第二行。
                     meta: vehicle.name?.trim().isNotEmpty ?? false
                         ? vehicleDistinction(vehicle)
                         : null,
                     selected: vehicle.id == selectedId,
-                    trailing: vehicle.id == selectedId
-                        ? MileafIcon(
-                            MileafIconName.check,
-                            size: MileafIconMetrics.nav,
-                            color: colors.accentStrong,
-                          )
-                        : null,
+                    bottomLine: index != session.vehicles.length - 1,
                     onTap: () => Navigator.pop(context, vehicle.id),
                   ),
               ],
@@ -417,9 +412,9 @@ class _VehicleSheet extends StatelessWidget {
             // 弹层底部文字按钮；D-AP07-10：语义（tooltip）与可见文字统一为
             // 「刷新车辆列表」，读屏不再朗读另一个短词。
             child: Tooltip(
-              message: '刷新车辆列表',
+              message: _refreshLabel,
               child: MileafButton(
-                label: '刷新车辆列表',
+                label: _refreshLabel,
                 // CL14/MileafActionIcon：刷新配 refresh（图标只复述词义）。
                 icon: MileafActionIcon.refresh,
                 kind: MileafButtonKind.ghost,
@@ -433,6 +428,111 @@ class _VehicleSheet extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// P11（Prism S15.6）：车辆弹层行 = 72 高 + 中性 mutedPlum 车辆底座
+/// + 17 名称 + 13 区分信息；当前车辆整行用 accentSoft 面并在行尾给 check。
+class _VehicleRow extends StatelessWidget {
+  const _VehicleRow({
+    required this.label,
+    required this.meta,
+    required this.selected,
+    required this.bottomLine,
+    required this.onTap,
+  });
+
+  final String label;
+  final String? meta;
+  final bool selected;
+  final bool bottomLine;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final type = context.type;
+    final detail = meta;
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected,
+      label: detail == null
+          ? (selected ? '$label，已选择' : label)
+          : (selected ? '$label，$detail，已选择' : '$label，$detail'),
+      excludeSemantics: true,
+      child: Material(
+        color: selected ? colors.accentSoft : colors.surface,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: MileafSpace.cardPad,
+                  end: MileafSpace.s8,
+                  top: MileafSpace.s12,
+                  bottom: MileafSpace.s12,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: MileafSpace.rowMin - 2 * MileafSpace.s12,
+                  ),
+                  child: Row(
+                    children: [
+                      const MileafIconBadge(
+                        MileafIconName.car,
+                        hue: MileafHue.mutedPlum,
+                      ),
+                      const SizedBox(width: MileafSpace.s12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(label, style: type.body),
+                            if (detail != null) ...[
+                              const SizedBox(height: MileafSpace.inline2),
+                              Text(
+                                detail,
+                                style: type.footnote.copyWith(
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (selected) ...[
+                        const SizedBox(width: MileafSpace.s8),
+                        MileafIcon(
+                          MileafIconName.check,
+                          size: MileafIconMetrics.nav,
+                          color: colors.accentStrong,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (bottomLine)
+                PositionedDirectional(
+                  start:
+                      MileafSpace.cardPad +
+                      MileafSpace.iconBase +
+                      MileafSpace.s12,
+                  end: 0,
+                  bottom: 0,
+                  child: Container(
+                    height: MileafStroke.painted,
+                    color: colors.line,
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

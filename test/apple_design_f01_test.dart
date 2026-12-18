@@ -13,14 +13,15 @@ import 'package:mileaf/src/design/components/button.dart';
 
 void main() {
   test('R12 exposes the accepted Apple renewal type roles', () {
-    expect(MileafType.displaySize, 40);
+    expect(MileafType.displaySize, 36);
+    expect(MileafType.rangeSize, 44);
     expect(MileafType.metricLgSize, 32);
     expect(MileafType.title2Size, 22);
     expect(MileafType.headlineSize, 17);
     expect(MileafType.subheadlineSize, 15);
     expect(MileafType.bodySize, 17);
     expect(MileafType.footnoteSize, 13);
-    expect(MileafRadius.surface, 24);
+    expect(MileafRadius.surface, 22);
     expect(MileafRadius.sheet, 28);
   });
 

@@ -63,7 +63,10 @@ class _MapConsentSheet extends StatelessWidget {
           const SizedBox(height: MileafSpace.s12),
           Text(
             '高德隐私政策',
-            style: type.subheadline.copyWith(color: colors.accentStrong),
+            style: type.subheadline.copyWith(
+              color: colors.text,
+              fontWeight: MileafType.weightSemiBold,
+            ),
           ),
           const SizedBox(height: MileafSpace.s4),
           SelectableText(

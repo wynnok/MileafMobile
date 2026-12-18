@@ -15,23 +15,27 @@ import 'support/color_math.dart';
 void main() {
   group('R22 字体角色表', () {
     test('新角色字号、行高、字重、字距常量与规格一致', () {
-      // R22 表：largeTitle 34/41 600；title2 22/28 600；headline 17/24 600；
-      // metricSm 20/26 500（-0.01em）；subheadline/control 15/21（400/500）；
-      // footnote 13/18 400；caption 12/16 400。
-      expect(MileafType.largeTitleSize, 34);
-      expect(MileafType.largeTitleHeight, 41);
-      expect(MileafType.largeTitleTracking, 0);
+      // Prism S03：display 36；range 44/50/600（新增最大读数）；metricSm 19/25/600；
+      // largeTitle 32/38/600；title2 22/28/600；headline 17/24/600；
+      // subheadline 15/21/400；control 14/20/500；footnote 13/18/400；caption 12/16/400。
+      expect(MileafType.displaySize, 36);
+      expect(MileafType.rangeSize, 44);
+      expect(MileafType.rangeHeight, 50);
+      expect(MileafType.rangeTracking, -.03);
+      expect(MileafType.largeTitleSize, 32);
+      expect(MileafType.largeTitleHeight, 38);
+      expect(MileafType.largeTitleTracking, -.01);
       expect(MileafType.title2Size, 22);
       expect(MileafType.title2Height, 28);
       expect(MileafType.headlineSize, 17);
       expect(MileafType.headlineHeight, 24);
-      expect(MileafType.metricSmSize, 20);
-      expect(MileafType.metricSmHeight, 26);
+      expect(MileafType.metricSmSize, 19);
+      expect(MileafType.metricSmHeight, 25);
       expect(MileafType.metricSmTracking, -.01);
       expect(MileafType.subheadlineSize, 15);
       expect(MileafType.subheadlineHeight, 21);
-      expect(MileafType.controlSize, 15);
-      expect(MileafType.controlHeight, 21);
+      expect(MileafType.controlSize, 14);
+      expect(MileafType.controlHeight, 20);
       expect(MileafType.footnoteSize, 13);
       expect(MileafType.footnoteHeight, 18);
       expect(MileafType.captionSize, 12);
@@ -50,10 +54,11 @@ void main() {
       final t = MileafTextStyles.resolve(const MileafColors.dark());
       // 主文字角色用 text。
       for (final (style, size, height, weight, tracking) in [
-        (t.largeTitle, 34.0, 41.0, FontWeight.w600, 0.0),
+        (t.range, 44.0, 50.0, FontWeight.w600, -.03),
+        (t.largeTitle, 32.0, 38.0, FontWeight.w600, -.01),
         (t.title2, 22.0, 28.0, FontWeight.w600, 0.0),
         (t.headline, 17.0, 24.0, FontWeight.w600, 0.0),
-        (t.metricSm, 20.0, 26.0, FontWeight.w500, -.01),
+        (t.metricSm, 19.0, 25.0, FontWeight.w600, -.01),
       ]) {
         expect(style.fontSize, size);
         expect(style.height, closeTo(height / size, 1e-9));
@@ -64,7 +69,7 @@ void main() {
       // 次级文字角色用 textSecondary。
       for (final (style, size, height, weight) in [
         (t.subheadline, 15.0, 21.0, FontWeight.w400),
-        (t.control, 15.0, 21.0, FontWeight.w500),
+        (t.control, 14.0, 20.0, FontWeight.w500),
         (t.footnote, 13.0, 18.0, FontWeight.w400),
         (t.caption, 12.0, 16.0, FontWeight.w400),
       ]) {
@@ -75,6 +80,7 @@ void main() {
       }
       // 所有数字角色带 tabular figures（沿用既有实现）。
       for (final style in [
+        t.range,
         t.largeTitle,
         t.title2,
         t.headline,
@@ -116,9 +122,9 @@ void main() {
       expect(t.headline.height, closeTo(24 / 17, 1e-9));
       expect(t.headline.fontWeight, FontWeight.w600);
       // 未迁移角色原值不变。
-      expect(t.display.fontSize, 40);
+      expect(t.display.fontSize, 36);
       expect(t.metricLg.fontSize, 32);
-      expect(t.metricMd.fontSize, 24);
+      expect(t.metricMd.fontSize, 21);
       expect(t.body.fontSize, 17);
       expect(t.navLabel.fontSize, 12);
     });
@@ -210,7 +216,18 @@ void main() {
     });
 
     test('规范间距集合（AP14 已删除弃用档位）', () {
-      expect([...MileafSpace.canonical]..sort(), [2, 4, 8, 12, 16, 20, 24, 32]);
+      expect([...MileafSpace.canonical]..sort(), [
+        2,
+        4,
+        8,
+        12,
+        16,
+        20,
+        24,
+        32,
+        40,
+        48,
+      ]);
       // R24 弃用档位 inline6/inline10/s18/s40/s56 已随 AP14 删除。
     });
   });

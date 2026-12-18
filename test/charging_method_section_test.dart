@@ -46,6 +46,16 @@ void main() {
     expect(find.text('AC 更多，DC 占 14.29%'), findsOneWidget);
     expect(find.text('类型未知 20 kWh'), findsOneWidget);
     expect(find.byType(MileafShareRing), findsOneWidget);
+    final ring = tester.widget<MileafShareRing>(find.byType(MileafShareRing));
+    final rows = tester.widgetList<ShareRingLegendRow>(
+      find.byType(ShareRingLegendRow),
+    );
+    expect(rows.map((r) => r.label), ['AC', 'DC']);
+    expect(rows.map((r) => r.color), ring.segments.map((s) => s.color));
+    expect(
+      tester.getSemantics(find.byType(ShareRingLegendRow).last).value,
+      '14.29%',
+    );
     // AC 120 / DC 20：图例给占比，三列给绝对量。
     expect(find.byType(ShareRingLegendRow), findsNWidgets(2));
     expect(find.text('85.71%'), findsOneWidget);
@@ -140,7 +150,13 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await openCharging(tester, MockClient((r) async => expansionResponse(r)));
-    await tester.scrollUntilVisible(find.text('充电方式'), 400);
+    await tester.scrollUntilVisible(
+      find.text('充电方式'),
+      400,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.byType(MileafShareRing), findsOneWidget);
     // 单列：AC 列在上，DC 列在下。
     final ac = tester.getTopLeft(

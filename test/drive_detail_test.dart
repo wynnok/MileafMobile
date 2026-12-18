@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/semantic.dart';
 import 'package:mileaf/src/map/map_consent.dart';
 import 'package:mileaf/src/map/map_panel.dart';
 import 'package:mileaf/src/map/map_platform.dart';
@@ -43,7 +44,11 @@ Future<void> openDetail(
     statsHandler: statsHandler,
     calendar: calendar,
   );
-  await tester.scrollUntilVisible(find.byKey(const ValueKey('drive-1')), 180);
+  await tester.scrollUntilVisible(
+    find.byKey(const ValueKey('drive-1')),
+    180,
+    scrollable: pageScrollable,
+  );
   await tester.pumpAndSettle();
   // 记录之后还有节奏卡与页尾：把记录行移到视口中部，避免被收起顶栏遮住。
   await Scrollable.ensureVisible(
@@ -64,6 +69,39 @@ Finder get pageScrollable => find
     .first;
 
 void main() {
+  testWidgets('V11 行程摘要按里程使用 Sky 实色，缺失时退回中性', (tester) async {
+    await openDetail(
+      tester,
+      (r) async => jsonResponse(
+        jsonEncode(
+          fixture(
+            r.url.path.endsWith('/series') ? 'drive-series' : 'drive-detail',
+          ),
+        ),
+      ),
+    );
+    final withDistance = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('drive-summary')),
+    );
+    expect(withDistance.solid, isTrue);
+    expect(withDistance.hue, MileafHue.sky);
+  });
+
+  testWidgets('V11 行程摘要缺里程时退回中性卡', (tester) async {
+    await openDetail(tester, (r) async {
+      final body = fixture(
+        r.url.path.endsWith('/series') ? 'drive-series' : 'drive-detail',
+      );
+      if (!r.url.path.endsWith('/series')) body['distance_km'] = null;
+      return jsonResponse(jsonEncode(body));
+    });
+    final missing = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('drive-summary')),
+    );
+    expect(missing.solid, isFalse);
+    expect(missing.hue, isNull);
+  });
+
   testWidgets('U07 路线摘要先于紧凑降级地图与结果', (tester) async {
     await openDetail(
       tester,
@@ -90,12 +128,27 @@ void main() {
         tester.view.physicalSize.width / tester.view.devicePixelRatio;
     expect(route.top, lessThan(map.top));
     expect(route.top, lessThan(result.top));
-    // P04 地图卡在内容网格内（页面边距 20/24、最大宽 560），降级时图面 120。
+    // Prism S12.3：首块地图卡在内容网格内（页面边距 16、最大宽 560），圆角
+    // 22（MileafRadius.card）。降级示意沿用地图层冻结的 sketchHeight 120，
+    // 正常底图的卡片高 240 由「正常底图详情」用例断言。
     final contentWidth = viewWidth.clamp(0.0, 560.0);
-    final inset = viewWidth >= 390 ? 24.0 : 20.0;
+    const inset = 16.0;
     expect(map.left, (viewWidth - contentWidth) / 2 + inset);
     expect(map.width, contentWidth - 2 * inset);
     expect(map.height, 120);
+    final clip = tester.widget<ClipRRect>(
+      find
+          .descendant(
+            of: find.byType(MapPanel),
+            matching: find.byType(ClipRRect),
+          )
+          .first,
+    );
+    expect(
+      clip.borderRadius,
+      const BorderRadius.all(Radius.circular(22)),
+      reason: 'S12.3 地图卡与内容卡统一 22 圆角',
+    );
   });
 
   testWidgets('电耗口径行保留负值本次值与真实零参照并提供口径说明', (tester) async {
@@ -382,12 +435,11 @@ void main() {
         ),
       );
     });
-    await tester.scrollUntilVisible(
-      find.text('未知地点 → 办公地点').hitTestable(),
-      120,
-    );
-    expect(find.text('未知地点 → 办公地点'), findsOneWidget);
-    // C 列表卡只放路线与主要指标，围栏/地址留在详情的「更多行程指标」。
+    await tester.scrollUntilVisible(find.text('未知地点').hitTestable(), 120);
+    // Prism P04 列表记录行：起终点各占一行，地点缺失回退为「未知地点」。
+    expect(find.text('未知地点'), findsOneWidget);
+    expect(find.text('办公地点'), findsOneWidget);
+    // 列表记录行只放起终点与主要指标，围栏/地址留在详情的「更多行程指标」。
     expect(find.text('起点围栏：住宅围栏'), findsNothing);
     expect(find.text('起点地址：样例路1号'), findsNothing);
     await tester.scrollUntilVisible(
@@ -441,11 +493,26 @@ void main() {
     );
     platform.completeLoad('GS(test)');
     await tester.pumpAndSettle();
-    // §6 行程详情首屏：正常地图、三项关键值与过程图读数头、绘图区首 64 可见。
+    // Prism S12.3 首屏：正常底图地图卡 240（大字号同值），摘要卡主读数
+    // （距离 36 display）紧接地图卡且首屏可见；过程图在其后，滚动后读数头与
+    // 绘图区首 64 可见。
+    expect(tester.getSize(find.byType(MapPanel)).height, 240);
     expect(find.bySemanticsLabel('距离 20.0 km'), findsOneWidget);
     expect(find.bySemanticsLabel('电耗 188 Wh/km'), findsOneWidget);
-    expect(find.byType(MileafChartReadout), findsOneWidget);
     final viewport = tester.getRect(find.byType(RefreshIndicator));
+    final distance = tester.getRect(find.bySemanticsLabel('距离 20.0 km'));
+    expect(
+      distance.bottom,
+      lessThanOrEqualTo(viewport.bottom - 24),
+      reason: '摘要卡主读数在首屏可见',
+    );
+    await tester.scrollUntilVisible(
+      find.byType(MileafChartReadout),
+      200,
+      scrollable: pageScrollable,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MileafChartReadout), findsOneWidget);
     final plot = tester.getRect(find.byKey(const ValueKey('sample-chart')));
     // 有效视口扣除底部安全区（§6 基准：safeArea 上下各 24）。
     final visible = viewport.bottom - 24 - plot.top;

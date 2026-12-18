@@ -297,6 +297,19 @@ void main() {
     );
     expect(battery(68), findsOneWidget);
     expect(find.textContaining('320').hitTestable(), findsWidgets);
+    // Prism：今日三项已移出首屏焦点卡，落在趋势卡后的独立「今天」白卡；
+    // 首屏只保证主趋势绘图区首 80 可见（上已断言），今日读数滚动后可达。
+    expect(
+      find.text('今日里程').hitTestable(),
+      findsNothing,
+      reason: '今日读数不再挤占首屏焦点卡',
+    );
+    await tester.scrollUntilVisible(
+      find.text('今日里程').hitTestable(),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('今日里程').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     semantics.dispose();

@@ -11,6 +11,7 @@ import 'package:mileaf/main.dart';
 import 'package:mileaf/src/appearance.dart';
 import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/workspace.dart';
+import 'package:mileaf/src/design/tokens.dart';
 
 import 'charging_expansion_test.dart' show chargingStatsV2;
 import 'statistics_charging_test.dart' show statisticsChargingResponse;
@@ -172,7 +173,17 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await openU09c(tester, chargingClient([]));
     final fee = find.widgetWithText(StatusChip, '费用');
-    await tester.scrollUntilVisible(fee.hitTestable(), 120);
+    await tester.scrollUntilVisible(
+      fee.hitTestable(),
+      120,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     final feeRect = tester.getRect(fee);
     final energyRect = tester.getRect(find.widgetWithText(StatusChip, '电量'));
     // 2×2：电量/费用同排。
@@ -225,10 +236,19 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await openU09c(tester, chargingClient([]));
+    final card = find.byKey(const ValueKey('charging-trend-card'));
     final chart = find.byType(TimeSeriesChart).first;
-    expect(tester.getSize(chart).width, lessThanOrEqualTo(560));
     final header = find.text('充电费用');
-    expect(tester.getRect(chart).left, closeTo(tester.getRect(header).left, 1));
+    // 宽屏专题主体仍限宽 560：模块卡与图都不得拉伸到全屏宽。
+    expect(tester.getSize(card).width, lessThanOrEqualTo(560));
+    expect(tester.getSize(chart).width, lessThanOrEqualTo(560));
+    // Prism S14.2：图在模块卡内再收一个 cardPad(16)，与页面内边的标题
+    // 仍共享同一条内容左边线（保留「主体与标题对齐」的几何意图）。
+    expect(
+      tester.getRect(chart).left,
+      closeTo(tester.getRect(header).left + MileafSpace.cardPad, 1),
+      reason: '图内容左线与页面标题左线只差一个卡内边距',
+    );
   });
 
   testWidgets('主图与读值后可查看期间记录，返回保留选点', (tester) async {

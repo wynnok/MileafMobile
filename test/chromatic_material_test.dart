@@ -48,27 +48,6 @@ Finder _glassPainters(Finder scope) => find.descendant(
   ),
 );
 
-LiquidGlassPainter _bodyPainter(WidgetTester tester, Finder surface) =>
-    tester.widget<CustomPaint>(_glassPainters(surface).first).painter!
-        as LiquidGlassPainter;
-
-LiquidGlassShadowPainter _shadowPainter(WidgetTester tester, Finder surface) =>
-    tester
-            .widget<CustomPaint>(
-              find
-                  .descendant(
-                    of: surface,
-                    matching: find.byWidgetPredicate(
-                      (widget) =>
-                          widget is CustomPaint &&
-                          widget.painter is LiquidGlassShadowPainter,
-                    ),
-                  )
-                  .first,
-            )
-            .painter!
-        as LiquidGlassShadowPainter;
-
 MileafPullDown<String> _pullDown({ValueChanged<String>? onChanged}) =>
     MileafPullDown<String>(
       label: '类型',
@@ -180,16 +159,16 @@ void main() {
   });
 
   group('CL30/CL31 浮层玻璃', () {
-    testWidgets('下拉菜单背板是共享玻璃，σ 与过饱和取自 MileafMaterialMetrics', (tester) async {
+    testWidgets('下拉菜单背板是共享玻璃，σ 为 18 且不额外染色', (tester) async {
       await tester.pumpWidget(_board(_pullDown()));
       await tester.tap(find.byType(MileafPullDown<String>));
       await tester.pumpAndSettle();
 
       final surface = find.byKey(kPullDownMenuSurfaceKey);
       expect(surface, findsOneWidget);
-      expect(tester.widget(surface), isA<MileafGlassSurface>());
+      expect(tester.widget(surface), isA<MileafControlLens>());
       expect(
-        tester.widget<MileafGlassSurface>(surface).borderRadius,
+        tester.widget<MileafControlLens>(surface).borderRadius,
         BorderRadius.circular(MileafControlMetrics.menuRadius),
         reason: 'CL21：浮层菜单半径 14，与 R28 相同',
       );
@@ -201,21 +180,8 @@ void main() {
           .toList();
       expect(filters, hasLength(1), reason: '一块浮层只有一层有界模糊');
       final filter = filters.single.filter.toString();
-      final sigma = MileafMaterialMetrics.glassBlur;
-      expect(
-        filter,
-        contains('blur($sigma, $sigma'),
-        reason: 'σ 必须等于 MileafMaterialMetrics.glassBlur（CL31：全站同一来源）',
-      );
-      // 过饱和：矩阵首项 = 0.2126 * (1 - s) + s，与 glassSaturation 一一对应。
-      final saturationEntry = saturationMatrix(
-        MileafMaterialMetrics.glassSaturation,
-      ).first;
-      expect(
-        filter,
-        contains(saturationEntry.toStringAsFixed(4)),
-        reason: '过饱和必须等于 MileafMaterialMetrics.glassSaturation',
-      );
+      expect(filter, contains('blur(18.0, 18.0'));
+      expect(filter, isNot(contains('matrix')));
     });
 
     testWidgets('菜单背板使用控件玻璃的中性叠色、边缘和阴影', (tester) async {
@@ -224,31 +190,23 @@ void main() {
       await tester.pumpAndSettle();
       final surface = find.byKey(kPullDownMenuSurfaceKey);
       const colors = MileafColors.light();
-      final body = _bodyPainter(tester, surface);
-      final tint = colors.surface.withValues(
-        alpha: MileafMaterialMetrics.controlGlassOpacity,
-      );
-      expect(body.fillTop, tint);
-      expect(
-        body.fillBottom,
-        colors.surface.withValues(
-          alpha: MileafMaterialMetrics.controlGlassBottomOpacity,
-        ),
-      );
-      expect(body.meniscus, isNotNull);
-      expect(body.edge, colors.glassEdge, reason: '受光边缘含 1px 描边兜底');
-      final dpr = tester.view.devicePixelRatio;
-      expect(
-        body.rimStroke * dpr,
-        greaterThanOrEqualTo(1),
-        reason: 'CL31：玻璃必带 1px 描边兜底（浅色压亮内容时的边界）',
-      );
-      expect(body.innerStroke, greaterThan(0));
-      expect(
-        _shadowPainter(tester, surface).shadows,
-        MileafElevation.controlGlassLight,
-        reason: 'CL31：浮层阴影只有一处来源',
-      );
+      final layers = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: surface, matching: find.byType(DecoratedBox)),
+          )
+          .map((w) => w.decoration)
+          .whereType<BoxDecoration>();
+      final body = layers.singleWhere((d) => d.color == colors.lens);
+      expect(body.border!.top.color, colors.lineStrong);
+      expect(body.border!.top.width, .5);
+      final shadows = tester
+          .widgetList<CustomPaint>(
+            find.descendant(of: surface, matching: find.byType(CustomPaint)),
+          )
+          .map((w) => w.painter)
+          .whereType<LiquidGlassShadowPainter>();
+      expect(shadows.single.shadows, MileafElevation.lens);
+      expect(_glassPainters(surface), findsNothing);
     });
 
     testWidgets('减少透明度时菜单保留尺寸与选择能力，移除模糊', (tester) async {
@@ -290,12 +248,13 @@ void main() {
       expect(picked, isNull);
     });
 
-    testWidgets('选择弹层用一层有界玻璃，贴边表单与减少透明度使用实色', (tester) async {
+    testWidgets('弹层统一中性实底，无玻璃且减少透明度保持实面', (tester) async {
       const colors = MileafColors.light();
-      for (final (style, reduced, blurCount) in [
-        (MileafSheetStyle.floating, false, 1),
-        (MileafSheetStyle.floating, true, 0),
-        (MileafSheetStyle.edge, false, 0),
+      for (final (style, reduced) in [
+        (MileafSheetStyle.floating, false),
+        (MileafSheetStyle.floating, true),
+        (MileafSheetStyle.edge, false),
+        (MileafSheetStyle.edge, true),
       ]) {
         await tester.pumpWidget(
           _board(
@@ -317,18 +276,32 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(MileafSheetFrame), findsOneWidget);
         final surface = find.byKey(const ValueKey('sheet-surface'));
+        final decoration =
+            tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
+        expect(decoration.color, colors.surfaceRaised);
         expect(
           find.descendant(of: surface, matching: find.byType(BackdropFilter)),
-          findsNWidgets(blurCount),
+          findsNothing,
         );
-        if (style == MileafSheetStyle.edge) {
-          final decoration =
-              tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
-          expect(decoration.color, colors.surfaceRaised);
-        } else if (reduced) {
-          expect(_glassPainters(surface), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(MileafSheetFrame),
+            matching: find.byType(MileafGlassSurface),
+          ),
+          findsNothing,
+        );
+        if (style == MileafSheetStyle.floating) {
+          expect(
+            decoration.borderRadius,
+            BorderRadius.circular(MileafRadius.sheet),
+          );
+          expect(decoration.boxShadow, colors.sheetShadow);
         } else {
-          expect(_glassPainters(surface), findsOneWidget);
+          expect(
+            decoration.borderRadius,
+            BorderRadius.vertical(top: Radius.circular(MileafRadius.sheet)),
+          );
+          expect(decoration.boxShadow, isNull);
         }
         // 关掉弹层，避免下一次 pumpWidget 里残留路由。
         await tester.tap(find.byTooltip('关闭'));
@@ -336,7 +309,7 @@ void main() {
       }
     });
 
-    testWidgets('地图浮控背板改玻璃，36 圆钮几何不变', (tester) async {
+    testWidgets('地图浮控是中性实底，40 圆钮几何不变', (tester) async {
       final fake = FakeMapPlatform();
       final consent = MapConsentController();
       addTearDown(consent.dispose);
@@ -361,30 +334,30 @@ void main() {
       await tester.pumpAndSettle();
 
       final panel = find.byType(MapPanel);
-      // 适配轨迹 / 放大 / 缩小 / 查看完整地图：四枚浮控各垫一块玻璃。
-      final glass = find.descendant(
+      // 适配轨迹 / 放大 / 缩小 / 查看完整地图：四枚浮控各垫一块不透明圆底。
+      final plates = find.descendant(
         of: panel,
-        matching: find.byType(MileafGlassSurface),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).shape == BoxShape.circle &&
+              (widget.decoration as BoxDecoration).color != null,
+        ),
       );
-      expect(glass, findsNWidgets(4));
+      expect(plates, findsNWidgets(4));
+      expect(
+        find.descendant(of: panel, matching: find.byType(MileafGlassSurface)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
       for (var i = 0; i < 4; i++) {
         expect(
-          tester.widget<MileafGlassSurface>(glass.at(i)).borderRadius,
-          MileafRadius.fullAll,
-          reason: '地图浮控是圆形（R24/MileafShape.circle）',
-        );
-        expect(
-          tester.getSize(glass.at(i)),
+          tester.getSize(plates.at(i)),
           const Size.square(MileafControlMetrics.iconVisual),
-        );
-        expect(
-          find.descendant(
-            of: find
-                .ancestor(of: glass.at(i), matching: find.byType(Stack))
-                .first,
-            matching: find.byType(BackdropFilter),
-          ),
-          findsWidgets,
         );
       }
       final buttons = tester.widgetList<MileafIconButton>(
@@ -392,16 +365,13 @@ void main() {
       );
       expect(buttons, isNotEmpty);
       for (final button in buttons) {
-        // 背板已交给玻璃；圆钮自己不再画 segmentTrack 实色。
+        // 背板已交给中性圆底；圆钮自己不再画 segmentTrack 实色。
         expect(button.fill, MileafIconButtonFill.none);
       }
     });
 
-    test('浮层菜单与地图浮控的源码不重写玻璃数值（CL31.1）', () {
-      const paths = [
-        'lib/src/design/components/pull_down.dart',
-        'lib/src/map/map_panel.dart',
-      ];
+    test('浮层菜单的源码不重写玻璃数值（CL31.1）', () {
+      const paths = ['lib/src/design/components/pull_down.dart'];
       for (final path in paths) {
         final source = File(path).readAsStringSync();
         expect(

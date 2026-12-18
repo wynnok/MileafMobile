@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'design/brand_mark.dart';
+import 'design/icons.dart';
 import 'design/components/components.dart';
 import 'design/layout.dart';
 import 'design/semantic.dart';
@@ -8,7 +9,8 @@ import 'design/tokens.dart';
 import 'design/typography.dart';
 import 'session.dart';
 
-/// P13：任务标题常量同时供导航栏与正文 title2 使用。
+/// P13：任务标题常量同时供导航栏与正文 largeTitle 使用。
+/// S15.5：显式初始化（欢迎 → 服务器地址 → 校验 → 完成）的表单页。
 const _setupTitle = '初始化站点';
 
 class SetupPage extends StatefulWidget {
@@ -44,6 +46,7 @@ class _SetupPageState extends State<SetupPage> {
     listenable: widget.session,
     builder: (context, _) {
       final session = widget.session;
+      final reduceMotion = MileafLayout.reduceMotion(context);
       return PopScope(
         canPop: !session.loading,
         child: Scaffold(
@@ -51,7 +54,12 @@ class _SetupPageState extends State<SetupPage> {
           body: SafeArea(
             child: MileafContent(
               child: SingleChildScrollView(
-                padding: EdgeInsets.all(MileafLayout.pageInset(context)),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: MileafLayout.pagePadding(
+                  context,
+                  top: MileafSpace.s12,
+                ),
                 child: Form(
                   key: _form,
                   child: Column(
@@ -59,15 +67,12 @@ class _SetupPageState extends State<SetupPage> {
                     children: [
                       const Align(
                         alignment: Alignment.centerLeft,
-                        child: MileafWordmark(markSize: 32),
+                        child: MileafWordmark(markSize: 36),
                       ),
-                      const SizedBox(height: MileafSpace.s16),
-                      // P13：任务标题 title2。
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(_setupTitle, style: context.type.title2),
-                      ),
-                      const SizedBox(height: MileafSpace.s8),
+                      const SizedBox(height: MileafSpace.s20),
+                      // P13/S15.5：二级页标题由页栏 22/600 承担，正文不再
+                      // 重复同一文案；下面是本页任务（站点 + 口令）。
+
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
@@ -88,41 +93,67 @@ class _SetupPageState extends State<SetupPage> {
                         ),
                       ),
                       const SizedBox(height: MileafSpace.s24),
-                      TextFormField(
-                        controller: _password,
-                        obscureText: true,
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        enabled: !session.loading,
-                        decoration: const InputDecoration(
-                          labelText: '新站点口令',
-                          errorMaxLines: 4,
+                      // S15.5：口令表单进模块卡（surface 不透明面、圆角 22）。
+                      MileafModuleCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TextFormField(
+                              controller: _password,
+                              style: context.inputStyle,
+                              obscureText: true,
+                              enableSuggestions: false,
+                              autocorrect: false,
+                              enabled: !session.loading,
+                              decoration: const InputDecoration(
+                                labelText: '新站点口令',
+                                errorMaxLines: 4,
+                              ),
+                              validator: (value) =>
+                                  (value?.runes.length ?? 0) < 10
+                                  ? '口令至少需要 10 个字符'
+                                  : null,
+                            ),
+                            const SizedBox(height: MileafSpace.s16),
+                            TextFormField(
+                              controller: _confirmation,
+                              style: context.inputStyle,
+                              obscureText: true,
+                              enableSuggestions: false,
+                              autocorrect: false,
+                              enabled: !session.loading,
+                              decoration: const InputDecoration(
+                                labelText: '再次输入口令',
+                                errorMaxLines: 4,
+                              ),
+                              validator: (value) =>
+                                  value != _password.text ? '两次输入的口令不一致' : null,
+                            ),
+                            if (session.message != null) ...[
+                              const SizedBox(height: MileafSpace.s16),
+                              // MG09 三要素：现状句（含原因）由横幅承载，紧贴
+                              // 主按钮上方，与登录页同构；下一步动作是既有按钮。
+                              // 取色走受限四档 tone（MG02，页面不直接指定 error 色）。
+                              InlineBanner(
+                                message: session.message!,
+                                tone: BannerTone.error,
+                              ),
+                            ],
+                            if (session.loading && reduceMotion) ...[
+                              const SizedBox(height: MileafSpace.s16),
+                              const MileafProgressLine(),
+                            ],
+                            const SizedBox(height: MileafSpace.s24),
+                            // R27：主按钮胶囊；处理中保留文字并在尾部加活动指示器。
+                            MileafButton(
+                              label: '设置口令并登录',
+                              icon: MileafIconName.check,
+                              expand: true,
+                              loading: session.loading && !reduceMotion,
+                              onPressed: session.canLogin ? _initialize : null,
+                            ),
+                          ],
                         ),
-                        validator: (value) => (value?.runes.length ?? 0) < 10
-                            ? '口令至少需要 10 个字符'
-                            : null,
-                      ),
-                      const SizedBox(height: MileafSpace.s16),
-                      TextFormField(
-                        controller: _confirmation,
-                        obscureText: true,
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        enabled: !session.loading,
-                        decoration: const InputDecoration(
-                          labelText: '再次输入口令',
-                          errorMaxLines: 4,
-                        ),
-                        validator: (value) =>
-                            value != _password.text ? '两次输入的口令不一致' : null,
-                      ),
-                      const SizedBox(height: MileafSpace.s24),
-                      // R27：主按钮胶囊；处理中保留文字并在尾部加活动指示器。
-                      MileafButton(
-                        label: '设置口令并登录',
-                        expand: true,
-                        loading: session.loading,
-                        onPressed: session.canLogin ? _initialize : null,
                       ),
                       const SizedBox(height: MileafSpace.s8),
                       Align(
@@ -135,17 +166,6 @@ class _SetupPageState extends State<SetupPage> {
                               : () => Navigator.of(context).pop(),
                         ),
                       ),
-                      if (session.message != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: MileafSpace.s16),
-                          // MG09 三要素：现状句（含原因）由横幅承载；下一步
-                          // 动作是「设置口令并登录 / 返回登录」既有按钮。
-                          // 取色走受限四档 tone（MG02，页面不再直接指定 error 色）。
-                          child: InlineBanner(
-                            message: session.message!,
-                            tone: BannerTone.error,
-                          ),
-                        ),
                     ],
                   ),
                 ),

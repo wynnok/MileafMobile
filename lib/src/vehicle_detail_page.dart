@@ -372,19 +372,11 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
     final colors = context.colors;
     final type = context.type;
     final content = <Widget>[
-      SectionHeader(
-        title: copy.pageTitle,
-        action: MileafIconButton(
-          icon: MileafIconName.refresh,
-          tooltip: copy.refreshTooltip,
-          onPressed: _busy ? null : _refreshAll,
-        ),
-      ),
       Padding(
         padding: const EdgeInsets.only(top: MileafSpace.s4),
         child: Text(
           copy.pageSubtitle,
-          style: type.subheadline.copyWith(color: colors.textSecondary),
+          style: type.footnote.copyWith(color: colors.textSecondary),
         ),
       ),
       if (widget.workspace.calendar?.fallback ?? true)
@@ -411,11 +403,11 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
       ],
       const SizedBox(height: MileafSpace.section),
       _latestSection(context),
-      const SizedBox(height: MileafSpace.section),
+      const SizedBox(height: MileafSpace.s16),
       _temperatureSection(context),
-      const SizedBox(height: MileafSpace.section),
+      const SizedBox(height: MileafSpace.s16),
       _tiresSection(context),
-      const SizedBox(height: MileafSpace.section),
+      const SizedBox(height: MileafSpace.s16),
       _firmwareSection(context),
       const SizedBox(height: MileafSpace.section),
       MileafDataNotes(
@@ -446,7 +438,18 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
     ];
     return Scaffold(
       key: const ValueKey('vehicle-detail-page'),
-      appBar: mileafPageBar(context, title: const Text(copy.pageTitle)),
+      appBar: mileafPageBar(
+        context,
+        title: const Text(copy.pageTitle),
+        actions: [
+          MileafIconButton(
+            icon: MileafIconName.refresh,
+            tooltip: copy.refreshTooltip,
+            fill: MileafIconButtonFill.surface,
+            onPressed: _busy ? null : _refreshAll,
+          ),
+        ],
+      ),
       body: MileafContent(
         child: SingleChildScrollView(
           padding: MileafLayout.pagePadding(context, top: MileafSpace.s8),
@@ -495,21 +498,23 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
         : model;
     final vin = vehicle.vinSuffix.trim();
     final identity = vin.isEmpty ? copy.plateMissing : '${copy.vinPrefix} $vin';
+    final energyHue = MileafDataDomain.energy.hue;
+    final dwellHue = MileafDataDomain.dwell.hue;
     final sample = d.freshness.lastPositionAt;
     final recorded = sample == null
         ? copy.recordTimeUnknown
         : copy.recordTimeLine(_dateText(sample));
     return MileafModuleCard(
       key: const ValueKey('vehicle-detail-summary'),
-      hue: hue,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            copy.summaryTitle,
-            style: type.subheadline.copyWith(color: colors.textSecondary),
+          // Prism S15.2：车况页不加 hero，分类徽章承担身份色；读数在卡内按数据域染色。
+          MileafPeriodHeader(
+            label: copy.summaryTitle,
+            leading: MileafIconBadge(MileafIconName.car, hue: hue),
           ),
-          const SizedBox(height: MileafSpace.s4),
+          const SizedBox(height: MileafSpace.s12),
           Text(title, style: type.title2.copyWith(color: colors.text)),
           const SizedBox(height: MileafSpace.s4),
           Wrap(
@@ -528,37 +533,39 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
               StatusChip(
                 label: copy.stateLabel(d.state?.value),
                 selected: d.state?.value == 'charging',
+                compact: true,
               ),
             ],
           ),
           const SizedBox(height: MileafSpace.s16),
-          MetricGrid(
-            columns: 3,
+          // Prism S09：三列指标走 MetricStrip（标签 13、值 19、列间发丝线），
+          // 数值与单位不拆行，大字时自动纵向堆叠。
+          MetricStrip(
             children: [
-              MetricBlock(
+              MetricColumn(
                 label: copy.batteryLabel,
                 value: d.battery?.level == null
                     ? null
                     : grouped(d.battery!.level!, decimals: 0),
                 unit: d.battery?.level == null ? null : '%',
-                hue: hue,
+                hue: energyHue,
               ),
-              MetricBlock(
+              MetricColumn(
                 label: copy.rangeLabel,
                 value: d.battery?.rangeKm == null
                     ? null
                     : grouped(d.battery!.rangeKm!, decimals: 0),
                 unit: d.battery?.rangeKm == null ? null : 'km',
                 note: copy.rangeKindLabel(d.battery?.rangeKind),
-                hue: hue,
+                hue: energyHue,
               ),
-              MetricBlock(
+              MetricColumn(
                 label: copy.odometerLabel,
                 value: d.odometerKm == null
                     ? null
                     : grouped(d.odometerKm!, decimals: 0),
                 unit: d.odometerKm == null ? null : 'km',
-                hue: hue,
+                hue: dwellHue,
               ),
             ],
           ),
@@ -586,7 +593,9 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
     tone: BannerTone.warning,
   );
 
-  String? _metricValue(owner.MetricObservation? metric) =>
+  /// 温度读数带度数符号，按中文排版紧贴数值（不插空格），整串放进 value；
+  /// unit 槽留空，避免渲染成 "21.5 °C"。
+  String? _metricReadout(owner.MetricObservation? metric) =>
       metric != null &&
           metric.status == 'available' &&
           metric.value != null &&
@@ -626,15 +635,27 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
     final type = context.type;
     final hue = MileafDataDomain.climate.hue;
     final latest = _latest;
-    final children = <Widget>[
-      SectionHeader(
-        title: copy.latestTitle,
-        action: MileafIconButton(
+    // Prism S09：标题与区间并进卡头；模块自己的刷新圆钮留在卡头行尾。
+    final head = Row(
+      children: [
+        MileafIconBadge(MileafIconName.thermometer, hue: hue),
+        const SizedBox(width: MileafSpace.s12),
+        Expanded(
+          child: Text(
+            copy.latestTitle,
+            style: type.headline.copyWith(color: colors.text),
+          ),
+        ),
+        const SizedBox(width: MileafSpace.s8),
+        MileafIconButton(
           icon: MileafIconName.refresh,
           tooltip: copy.retryLatest,
+          fill: MileafIconButtonFill.surface,
           onPressed: _latestLoading ? null : () => _loadLatest(force: true),
         ),
-      ),
+      ],
+    );
+    final children = <Widget>[
       if (_latestLoading)
         const Padding(
           padding: EdgeInsets.only(top: MileafSpace.s8),
@@ -680,13 +701,14 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
         const SizedBox(height: MileafSpace.s12),
         MileafModuleCard(
           key: const ValueKey('vehicle-detail-latest'),
-          hue: hue,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              head,
+              const SizedBox(height: MileafSpace.s12),
               Text(
                 copy.latestDocumented,
-                style: type.subheadline.copyWith(color: colors.textSecondary),
+                style: type.footnote.copyWith(color: colors.textSecondary),
               ),
               const SizedBox(height: MileafSpace.s4),
               Text(
@@ -722,17 +744,16 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
     final inside = latest.metrics['inside_temp_c'];
     final outside = latest.metrics['outside_temp_c'];
     final driver = latest.metrics['driver_temp_setting_c'];
-    return MetricGrid(
-      columns: 3,
+    return MetricStrip(
       children: [
         for (final entry in [
           (copy.temperatureInside, inside),
           (copy.temperatureOutside, outside),
           (copy.temperatureDriver, driver),
         ])
-          MetricBlock(
+          MetricColumn(
             label: entry.$1,
-            value: _metricValue(entry.$2),
+            value: _metricReadout(entry.$2),
             note: _metricNote(entry.$2).isEmpty ? null : _metricNote(entry.$2),
             hue: MileafDataDomain.climate.hue,
           ),
@@ -748,15 +769,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
       key: const ValueKey('vehicle-detail-environment'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(
-          title: copy.temperatureTitle,
-          action: MileafIconButton(
-            icon: MileafIconName.refresh,
-            tooltip: copy.retryHistory,
-            onPressed: _historyLoading ? null : () => _loadHistory(force: true),
-          ),
-        ),
-        const SizedBox(height: MileafSpace.s12),
+        // Prism S09：窗口选择是控制面，贴着它控制的曲线卡；标题进卡头。
         ChipRow(
           children: [
             for (final window in EnvironmentWindow.values)
@@ -858,11 +871,32 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
       _coverageNote(series.insideCoverage, inside: true),
       _coverageNote(series.outsideCoverage, inside: false),
     ].whereType<String>().toList();
-    return MileafModuleCard.focused(
-      hue: hue,
+    return MileafModuleCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              MileafIconBadge(MileafIconName.thermometer, hue: hue),
+              const SizedBox(width: MileafSpace.s12),
+              Expanded(
+                child: Text(
+                  copy.temperatureTitle,
+                  style: type.headline.copyWith(color: colors.text),
+                ),
+              ),
+              const SizedBox(width: MileafSpace.s8),
+              MileafIconButton(
+                icon: MileafIconName.refresh,
+                tooltip: copy.retryHistory,
+                fill: MileafIconButtonFill.surface,
+                onPressed: _historyLoading
+                    ? null
+                    : () => _loadHistory(force: true),
+              ),
+            ],
+          ),
+          const SizedBox(height: MileafSpace.s12),
           if (!series.gapsKnown)
             Padding(
               padding: const EdgeInsets.only(bottom: MileafSpace.s8),
@@ -1012,20 +1046,12 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
   Widget _tiresSection(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final hue = MileafDataDomain.energy.hue;
+    final hue = MileafDataDomain.climate.hue;
     final latest = _latest;
     return Column(
       key: const ValueKey('vehicle-detail-tires'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(title: copy.tireTitle),
-        Padding(
-          padding: const EdgeInsets.only(top: MileafSpace.s4),
-          child: Text(
-            copy.tireSubtitle,
-            style: type.subheadline.copyWith(color: colors.textSecondary),
-          ),
-        ),
         if (latest == null && _latestError != null && !_latestLoading)
           Padding(
             padding: const EdgeInsets.only(top: MileafSpace.s12),
@@ -1059,10 +1085,19 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
         if (latest != null) ...[
           const SizedBox(height: MileafSpace.s12),
           MileafModuleCard(
-            hue: hue,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                MileafPeriodHeader(
+                  label: copy.tireTitle,
+                  leading: MileafIconBadge(MileafIconName.speed, hue: hue),
+                ),
+                const SizedBox(height: MileafSpace.s4),
+                Text(
+                  copy.tireSubtitle,
+                  style: type.footnote.copyWith(color: colors.textSecondary),
+                ),
+                const SizedBox(height: MileafSpace.s16),
                 _tireDiagram(context, latest),
                 const SizedBox(height: MileafSpace.s12),
                 Text(
@@ -1176,7 +1211,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
   Widget _firmwareSection(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final hue = MileafDataDomain.energy.hue;
+    final hue = MileafHue.mutedPlum;
     final firmware = _summary?.firmware;
     final version = firmware?.version?.trim();
     final versionText = version == null || version.isEmpty
@@ -1186,10 +1221,7 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
       key: const ValueKey('vehicle-detail-firmware'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionHeader(title: copy.firmwareTitle),
-        const SizedBox(height: MileafSpace.s12),
         MileafModuleCard(
-          hue: hue,
           padding: EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1199,9 +1231,17 @@ class _VehicleDetailPageState extends State<VehicleDetailPage>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    MileafPeriodHeader(
+                      label: copy.firmwareTitle,
+                      leading: MileafIconBadge(
+                        MileafIconName.settings,
+                        hue: hue,
+                      ),
+                    ),
+                    const SizedBox(height: MileafSpace.s12),
                     Text(
                       copy.firmwareVersionLabel,
-                      style: type.subheadline.copyWith(
+                      style: type.footnote.copyWith(
                         color: colors.textSecondary,
                       ),
                     ),

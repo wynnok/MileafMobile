@@ -125,8 +125,9 @@ void main() {
   testWidgets('A 概览本月块不再拉伸等高，主图紧随其后', (tester) async {
     await openOverview(tester);
     final value = tester.getRect(find.textContaining('1,198.6'));
-    final chartTitle = tester.getRect(find.text('每日里程'));
-    expect(chartTitle.top - value.bottom, lessThan(160), reason: '本月块不应留下整块空白');
+    // Prism：图内标题行由 showHeading:false 收起，改用趋势绘图区顶边量「主图紧随其后」。
+    final chart = tester.getRect(find.byType(TimeSeriesChart).first);
+    expect(chart.top - value.bottom, lessThan(160), reason: '本月块不应留下整块空白');
     // P01：本期读数表独立成「本期账目」分组卡，仍在焦点卡下方。
     await tester.scrollUntilVisible(find.text('本期账目'), 200);
     await tester.pumpAndSettle();
@@ -150,9 +151,18 @@ void main() {
     expect(arc.top, greaterThan(range.bottom), reason: '续航在上、弧在下');
     // CP03：今日三项标签改为「今日里程 / 行程 / 估算耗电」（单位跟值）；
     // 「行程」也出现在本期账目格，取车况卡里的那一个。
-    final status = find.byKey(const ValueKey('overview-status'));
+    // Prism：今日三项已移出焦点卡，落在趋势卡后的独立「今天」白卡；先滚到该卡。
+    await tester.scrollUntilVisible(
+      find.text('今天').hitTestable(),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
+    final today = find
+        .ancestor(of: find.text('今天'), matching: find.byType(MileafModuleCard))
+        .first;
     Finder cell(String label) =>
-        find.descendant(of: status, matching: find.text(label));
+        find.descendant(of: today, matching: find.text(label));
     final first = tester.getRect(cell('今日里程'));
     final second = tester.getRect(cell('行程'));
     final third = tester.getRect(cell('估算耗电'));
@@ -192,20 +202,17 @@ void main() {
             )
             .first,
       );
-      final focus = colors.focused(MileafDataDomain.energy.hue);
-      expect(readout.colors.surface, focus.surface);
+      final focus = colors.focusCard(MileafDataDomain.energy.hue);
+      expect(readout.colors.surface, focus.fill);
       expect(readout.colors.surface, isNot(colors.canvas));
+      expect(readout.colors.heroText, focus.text);
+      expect(readout.colors.heroMuted, focus.muted);
+      expect(contrast(focus.text, focus.fill), greaterThanOrEqualTo(4.5));
       expect(
-        contrast(focus.heroText, focus.surface),
+        contrast(Color.alphaBlend(focus.muted, focus.fill), focus.fill),
         greaterThanOrEqualTo(4.5),
       );
-      expect(
-        contrast(focus.heroMuted, focus.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      // 旧断言一律期望 heroText — 它编码的是「概览 top bar 永远在 hero 内」这个
-      // 被 ADR 0006 D4 推翻的决定。浅色 hero 成卡片后品牌行回到纸面（Spec §6.4），
-      // 字标必须用纸面正文色；深色仍留在 hero 内，故仍是 heroText。
+      expect(tester.element(find.text('本月驾驶')).colors.text, colors.text);
       final wordmark = tester.widget<Text>(find.text('概览').first);
       expect(
         wordmark.style?.color,
@@ -238,7 +245,8 @@ void main() {
           final bar = tester.getRect(
             find.byKey(const ValueKey('root-top-bar-surface')),
           );
-          final inset = width >= 390 ? 24.0 : 20.0;
+          // Prism S05：pageInset 恒 16，所有宽度一致（不再 20/24）。
+          final inset = MileafSpace.s16;
           expect(box.left, inset);
           expect(box.right, width - inset);
           expect(box.top, greaterThanOrEqualTo(bar.bottom));
@@ -254,11 +262,8 @@ void main() {
           final material = tester.widget<Material>(
             find.descendant(of: status, matching: find.byType(Material)).first,
           );
-          // P01/R01：车况卡与所有内容卡同一半径（MileafRadius.lg = 20）。
-          expect(
-            material.borderRadius,
-            const BorderRadius.all(Radius.circular(MileafRadius.lg)),
-          );
+          // Prism S05：车况卡与所有内容卡同一 22 圆角（MileafRadius.card）。
+          expect(material.borderRadius, MileafRadius.cardAll);
           final divider = tester.getRect(
             find.descendant(of: status, matching: find.byType(Divider)).first,
           );

@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 
 import 'statistics_test.dart' show openStats, fixture;
 
+import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/design/semantic.dart';
 
 Map<String, dynamic> setCoverage() => {
@@ -146,6 +147,24 @@ void main() {
     await tester.scrollUntilVisible(find.text('用车 12 天'), 200);
     expect(find.text('用车 12 天'), findsOneWidget);
     expect(find.text('用车节奏'), findsOneWidget);
+    final focus = find.byWidgetPredicate(
+      (widget) =>
+          widget is MileafModuleCard &&
+          widget.emphasis == MileafCardEmphasis.focus,
+    );
+    expect(focus, findsOneWidget);
+    expect(tester.widget<MileafModuleCard>(focus).solid, isTrue);
+    expect(tester.widget<MileafModuleCard>(focus).hue, MileafHue.plum);
+    final day = find.ancestor(
+      of: find.text('10月1日'),
+      matching: find.byType(TextButton),
+    );
+    final colors = MileafColors.of(tester.element(day));
+    expect(
+      tester.widget<TextButton>(day).style!.backgroundColor!.resolve({}),
+      MileafDataDomain.journey.hue.surface(colors),
+      reason: '每日里程格使用行程域柔底，而不是动作蓝',
+    );
     expect(
       seen.any(
         (u) =>
@@ -181,6 +200,39 @@ void main() {
     expect(find.text('这段时间没有已完成行程'), findsOneWidget);
     // MG09：空态带四档分档的建议动作（刷新）。
     expect(find.text('刷新'), findsOneWidget);
+  });
+  testWidgets('活跃天数缺失时结论卡回中性', (tester) async {
+    final base = usageClient([]);
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/driving-analysis') &&
+          request.url.queryParameters['view'] == 'usage') {
+        return http.Response(
+          jsonEncode({...usageFixture(), 'active_days': null}),
+          200,
+        );
+      }
+      return base.get(request.url);
+    });
+    await openStats(
+      tester,
+      client,
+      () => DateTime.utc(2026, 10, 28, 11),
+      () => 'Asia/Shanghai',
+      statisticsInsights: true,
+    );
+    await tester.scrollUntilVisible(find.text('节奏').hitTestable(), 150);
+    await tester.tap(find.text('节奏').first);
+    await tester.pumpAndSettle();
+    final focus = tester.widget<MileafModuleCard>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MileafModuleCard &&
+            widget.emphasis == MileafCardEmphasis.focus,
+      ),
+    );
+    expect(focus.solid, isFalse);
+    expect(focus.hue, isNull);
+    expect(find.text('暂无活跃天数'), findsOneWidget);
   });
   testWidgets('距离分组使用完整证据筛选且翻页保持原截止', (tester) async {
     final seen = <Uri>[];
@@ -256,7 +308,7 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    testWidgets('${brightness.name} 周柱全部是强调色实色，不靠淡化其他星期突出峰值', (tester) async {
+    testWidgets('${brightness.name} 周柱全部是节奏域实色，不靠淡化其他星期突出峰值', (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -297,8 +349,8 @@ void main() {
           expect(
             (tester.widget<Container>(bar.first).decoration! as BoxDecoration)
                 .color,
-            colors.accent,
-            reason: '${brightness.name}: 周$day 的柱应是强调色实色，而不是按峰值淡化',
+            MileafHue.plum.solid(colors),
+            reason: '${brightness.name}: 周$day 的柱应是节奏域实色，而不是按峰值淡化',
           );
         }
         expect(

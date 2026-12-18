@@ -23,6 +23,17 @@ import 'support/vehicle_preferences.dart';
 import 'support/test_trust_store.dart' show MemoryTrustStore;
 import 'overview_test.dart' show background, foreground;
 
+Future<void> openChargingNote(WidgetTester tester, String title) async {
+  final row = find.text(title).hitTestable();
+  await tester.scrollUntilVisible(
+    row,
+    200,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await tester.tap(row);
+  await tester.pumpAndSettle();
+}
+
 Map<String, dynamic> chargingFixture() =>
     jsonDecode(File('test/fixtures/charging-sessions.json').readAsStringSync())
         as Map<String, dynamic>;
@@ -149,6 +160,48 @@ void main() {
     expect(find.text('费用'), findsWidgets);
     expect(find.text('12 USD'), findsWidgets);
     expect(find.textContaining('CNY'), findsNothing);
+  });
+
+  testWidgets('VC-06 横滑超宽费用只移动读数，不触发充电分页', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    var reads = 0;
+    final client = MockClient((request) async {
+      if (!request.url.path.endsWith('/charging-sessions')) {
+        return initial(request);
+      }
+      reads++;
+      final body = chargingFixture();
+      body['items'] = [body['items'][0]];
+      body['items'][0]['cost'] = 99999999.99;
+      body['next_cursor'] = 'page2';
+      return jsonResponse(body);
+    });
+    await tester.pumpWidget(app(client));
+    await tester.pumpAndSettle();
+    await tester.tap(navTab('充电'));
+    await tester.pumpAndSettle();
+    final amount = find.descendant(
+      of: find.byKey(const ValueKey('charge-9')),
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.right,
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(amount), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.drag(amount, const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(amount).position.pixels,
+      greaterThan(0),
+    );
+    expect(reads, 1);
   });
 
   testWidgets('充电程序滚动不翻页，重复游标停止自动请求且可手动恢复', (tester) async {
@@ -396,7 +449,7 @@ void main() {
     expect(find.textContaining('币种未记录'), findsWidgets);
     expect(find.text('类型未知'), findsOneWidget);
     expect(find.text('未知地点'), findsOneWidget);
-    final missingCost = find.bySemanticsLabel(RegExp('费用 —'));
+    final missingCost = find.bySemanticsLabel(RegExp('费用 未记录'));
     await tester.scrollUntilVisible(missingCost, 200);
     expect(missingCost, findsOneWidget);
     await tester.tap(navTab('概览'));
@@ -471,12 +524,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(queries.last.path, '/prefix/v1/vehicles/2/charging-sessions');
     expect(queries.last.queryParameters['from'], '2026-03-01T16:00:00.000Z');
-    await tester.scrollUntilVisible(find.text('关于这些数据').hitTestable(), 300);
-    await tester.tap(find.text('口径与估算'));
-    await tester.pumpAndSettle();
-    // 时区口径在「时间与时区」分组行里。
-    await tester.tap(find.text('时间与时区'));
-    await tester.pumpAndSettle();
+    await openChargingNote(tester, '口径与估算');
+    await openChargingNote(tester, '时间与时区');
     expect(find.textContaining('按站点时区 Asia/Shanghai'), findsOneWidget);
   });
   testWidgets('360宽200%字深色下日期错误不发请求，空列表与详情目标可恢复导航', (tester) async {
@@ -591,8 +640,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('记录行与地点行守 R24 两条起始线（行内卡内 16、分隔线同线）', (tester) async {
-    // expansionResponse 只保留一条已完成记录；守卫需要两条记录才有行间分隔线。
+  testWidgets('VC-06 记录整卡命中、卡间 12、记录与地点内边 16', (tester) async {
+    // expansionResponse 只保留一条已完成记录；用两笔校验独立卡间距。
     final client = MockClient((request) async {
       final response = expansionResponse(request);
       if (request.url.path.endsWith('/charging-sessions')) {
@@ -614,32 +663,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(navTab('充电'));
     await tester.pumpAndSettle();
-    // charging-rows 两条起始线：行经 _cardRow 包卡内 16 横向内边，分隔线
-    // margin 左缘与文字同一起始线。
     final cardPadPad = find.byWidgetPredicate(
       (widget) =>
           widget is Padding &&
           widget.padding ==
               const EdgeInsets.symmetric(horizontal: MileafSpace.cardPad),
     );
-    final hairline = find.byWidgetPredicate(
-      (widget) =>
-          widget is Container &&
-          (widget.margin as EdgeInsets?)?.left == MileafSpace.cardPad,
-    );
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('charge-9')).hitTestable(),
       300,
     );
-    expect(
-      find.ancestor(
-        of: find.byKey(const ValueKey('charge-9')),
-        matching: cardPadPad,
-      ),
-      findsWidgets,
-      reason: '记录行经卡内 16 起始线',
+    final first = find.byKey(const ValueKey('charge-9'));
+    final second = find.byKey(const ValueKey('charge-88'));
+    final card = find.ancestor(
+      of: first,
+      matching: find.byType(MileafGroupCard),
     );
-    expect(hairline, findsWidgets, reason: '分隔线从卡内 16 起');
+    expect(tester.getRect(first), tester.getRect(card));
+    final badge = find.descendant(
+      of: first,
+      matching: find.byType(MileafIconBadge),
+    );
+    expect(tester.getTopLeft(badge).dx - tester.getTopLeft(first).dx, 16);
+    expect(tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy, 12);
     await tester.scrollUntilVisible(
       find.byKey(chargingLocationKey('geofence:1')).hitTestable(),
       300,
@@ -652,7 +698,6 @@ void main() {
       findsWidgets,
       reason: '地点行经卡内 16 起始线',
     );
-    // 惰性视口：滚到地点卡后记录卡可能已回收，分隔线只在记录卡可见时断言。
     expect(tester.takeException(), isNull);
   });
 }

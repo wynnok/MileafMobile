@@ -6,6 +6,7 @@ import 'package:mileaf/main.dart';
 import 'package:mileaf/src/appearance.dart';
 import 'package:mileaf/src/design/components/nav_bar.dart';
 import 'package:mileaf/src/design/components/top_bar.dart';
+import 'package:mileaf/src/design/tokens.dart';
 import 'package:mileaf/src/workspace.dart';
 
 import 'support/session_store.dart';
@@ -86,6 +87,28 @@ void main() {
     expect(
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.light,
+    );
+  });
+
+  testWidgets('减少动态效果时保留底栏共享主题过渡配置', (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final store = MemoryAppearanceStore()..value = 'light';
+    final controller = AppearanceController(store);
+    await controller.restore();
+    await pumpShell(tester, appearance: controller);
+    expect(
+      tester
+          .widget<MaterialApp>(find.byType(MaterialApp))
+          .themeAnimationDuration,
+      MileafDurations.themeSwitch,
+    );
+    await controller.select(MileafAppearance.dark);
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.byType(MileafNavBar))).brightness,
+      Brightness.dark,
     );
   });
 
@@ -242,17 +265,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('根级顶栏首屏实色、滚动后磨砂，键盘展开时隐藏底栏', (tester) async {
+  testWidgets('根级顶栏仅两个控件取样，键盘展开时隐藏底栏', (tester) async {
     await pumpShell(tester);
     final topGlass = find.descendant(
       of: find.byType(MileafTopBar),
       matching: find.byType(BackdropFilter),
     );
-    expect(topGlass, findsNothing, reason: '在顶部时仅绘控件镜片');
+    void checkLenses() {
+      expect(topGlass, findsNWidgets(2));
+      for (final lens in [
+        find.byKey(const ValueKey('top-bar-vehicle')),
+        find.byTooltip('设置'),
+      ]) {
+        final filter = find.descendant(
+          of: lens,
+          matching: find.byType(BackdropFilter),
+        );
+        expect(filter, findsOneWidget);
+        expect(tester.getSize(filter).height, 36);
+      }
+    }
+
+    checkLenses();
 
     await tester.drag(find.byType(Scrollable).last, const Offset(0, -320));
     await tester.pumpAndSettle();
-    expect(topGlass, findsOneWidget, reason: '内容滚过后顶栏启用磨砂');
+    checkLenses();
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 320);
     addTearDown(tester.view.resetViewInsets);

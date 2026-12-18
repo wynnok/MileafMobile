@@ -495,6 +495,7 @@ Future<void> pumpFlow(
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.pumpAndSettle();
   if (find.text(text).evaluate().isEmpty) {
     await tester.scrollUntilVisible(
       find.text(text),
@@ -505,6 +506,13 @@ Future<void> tapText(WidgetTester tester, String text) async {
   final target = find.text(text).last;
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
+  final keyboard = tester.view.viewInsets.bottom;
+  if (keyboard > 0) {
+    final visibleBottom =
+        (tester.view.physicalSize.height - keyboard) /
+        tester.view.devicePixelRatio;
+    expect(tester.getRect(target).bottom, lessThanOrEqualTo(visibleBottom));
+  }
   expect(target.hitTestable(), findsOneWidget, reason: text);
   await tester.tapAt(tester.getCenter(target));
   await tester.pumpAndSettle();
@@ -526,6 +534,14 @@ Future<void> connectAndSetup(WidgetTester tester) async {
     await tester.ensureVisible(field);
     await tester.enterText(field, 'synthetic-password');
   }
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('设置口令并登录'));
+  await tester.pumpAndSettle();
+  expect(
+    tester.getRect(find.text('设置口令并登录')).bottom,
+    lessThanOrEqualTo(268),
+    reason: '200% 字号下主操作须位于模拟键盘上沿以上',
+  );
   await tapText(tester, '设置口令并登录');
 }
 

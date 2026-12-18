@@ -4,6 +4,7 @@ import 'number_format.dart';
 
 import 'copy/dates.dart' as copy_dates;
 import 'copy/messages.dart' as messages;
+import 'copy/terms.dart' as terms;
 import 'design/components/components.dart';
 import 'design/icons.dart';
 import 'design/layout.dart';
@@ -79,6 +80,7 @@ class _StatisticsEntryState extends State<StatisticsPage> {
         'charging': (context) => StatisticsChargingPage(context: context),
         'usage': (c) =>
             StatisticsUsagePage(source: c, onRecord: widget.onDrive),
+        'long': _longObservations,
         'range': (context) => RangeObservationPage(context: context),
         'parking': (context) => ParkingObservationPage(context: context),
       },
@@ -92,6 +94,65 @@ class _StatisticsEntryState extends State<StatisticsPage> {
     );
     return page;
   }
+}
+
+Widget _longObservations(StatisticsInsightsContext source) {
+  return Builder(
+    builder: (context) => SingleChildScrollView(
+      padding: MileafLayout.pagePadding(context, top: MileafSpace.s8),
+      child: RangeObservationPage(
+        context: source,
+        sectionBuilder: (range, rangeNotes, rangeFocused) =>
+            ParkingObservationPage(
+              context: source,
+              allowFocus: !rangeFocused,
+              sectionBuilder: (parking, parkingNotes, _) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: MileafSpace.section,
+                children: [
+                  range,
+                  parking,
+                  MileafDataNotes(
+                    groups: _longNotes(source, rangeNotes, parkingNotes),
+                  ),
+                ],
+              ),
+            ),
+      ),
+    ),
+  );
+}
+
+List<MileafDataNoteGroup> _longNotes(
+  StatisticsInsightsContext source,
+  List<MileafDataNoteGroup> range,
+  List<MileafDataNoteGroup> parking,
+) {
+  final zone = source.workspace.calendar!;
+  final window = source.window;
+  final period = window.range(zone, source.workspace.session.now());
+  final result = <MileafDataNoteGroup>[];
+  for (final category in DataNoteCategory.values) {
+    final parts = [
+      for (final group in range)
+        if (group.category == category) '${terms.ratedRange}\n${group.note}',
+      for (final group in parking)
+        if (group.category == category)
+          '${terms.parkingSocChange}\n${group.note}',
+      if (category == DataNoteCategory.time)
+        '${source.selection.label} ${period?.text ?? '—'}\n${window.from} — ${window.to} · ${zone.identifier}',
+    ];
+    if (parts.isNotEmpty) {
+      result.add(
+        MileafDataNoteGroup(
+          category: category,
+          note: parts.join('\n\n'),
+          copyable: category == DataNoteCategory.technical,
+        ),
+      );
+    }
+  }
+  return result;
 }
 
 /// Legacy 0.1/0.2 fallback for sites without `statistics_insights-v1`.
@@ -476,7 +537,7 @@ class _StatisticsViewState extends State<_StatisticsView>
                 MileafIconButton(
                   icon: MileafIconName.refresh,
                   tooltip: '刷新统计',
-                  fill: MileafIconButtonFill.track,
+                  fill: MileafIconButtonFill.surface,
                   onPressed: loading ? null : () => load(force: true),
                 ),
               ],
@@ -549,6 +610,13 @@ class _StatisticsViewState extends State<_StatisticsView>
     return _actualWindow.range(calendar, workspace.session.now())?.text ?? '';
   }
 
+  Widget _panel(List<Widget> children) => MileafModuleCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+
   List<Widget> _driving(
     BuildContext context,
     dto.DrivingStats stats,
@@ -585,113 +653,128 @@ class _StatisticsViewState extends State<_StatisticsView>
     return [
       Padding(
         padding: const EdgeInsets.only(top: MileafSpace.s8),
-        child: MetricGrid(
-          children: [
-            _metric(
-              '总里程',
-              totals.distanceKm,
-              'km',
-              decimals: 1,
-              domain: MileafDataDomain.journey,
-            ),
-            _metric(
-              '行程数',
-              totals.drives,
-              '次',
-              domain: MileafDataDomain.journey,
+        child: MileafModuleCard(
+          child: MetricGrid(
+            children: [
+              _metric(
+                '总里程',
+                totals.distanceKm,
+                'km',
+                decimals: 1,
+                domain: MileafDataDomain.journey,
+              ),
+              _metric(
+                '行程数',
+                totals.drives,
+                '次',
+                domain: MileafDataDomain.journey,
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: MileafSpace.s12),
+      _panel([
+        TimeSeriesChart(
+          key: ValueKey('driving-$drivingMetric'),
+          title: '$title趋势',
+          // CL12：主图按当前所选指标的域取色（CL01）。
+          hue: _drivingDomain.hue,
+          unit: unit,
+          subtitle: _range(calendar),
+          times: times,
+          series: [
+            ChartSeries(
+              label: title,
+              values: values,
+              style: drivingMetric == 1
+                  ? ChartSeriesStyle.bars
+                  : ChartSeriesStyle.area,
             ),
           ],
-        ),
-      ),
-      const SizedBox(height: MileafSpace.section),
-      TimeSeriesChart(
-        key: ValueKey('driving-$drivingMetric'),
-        title: '$title趋势',
-        // CL12：主图按当前所选指标的域取色（CL01）。
-        hue: _drivingDomain.hue,
-        unit: unit,
-        subtitle: _range(calendar),
-        times: times,
-        series: [
-          ChartSeries(
-            label: title,
-            values: values,
-            style: drivingMetric == 1
-                ? ChartSeriesStyle.bars
-                : ChartSeriesStyle.area,
+          semanticsLabel: '$title趋势图表',
+          controls: _controls(
+            titles,
+            drivingMetric,
+            (index) => setState(() => drivingMetric = index),
           ),
-        ],
-        semanticsLabel: '$title趋势图表',
-        controls: _controls(
-          titles,
-          drivingMetric,
-          (index) => setState(() => drivingMetric = index),
+          showYAxis: true,
+          plotKey: const ValueKey('driving-statistics-chart'),
+          tickLabel: bucketTicks(
+            _actualWindow,
+            calendar,
+            workspace.session.now(),
+            times,
+          ),
+          readoutDate: (t) => _readoutDate(calendar, t),
+          selectedIndex: point,
+          onSelected: (index) => setState(() => driving.select(times, index)),
+          activationIcon: MileafIconName.route,
+          activationLabel: records == null
+              ? ''
+              : recordLabel(workspace, records),
+          onActivateSelected: records == null
+              ? null
+              : () => openDriveRecords(
+                  context,
+                  workspace,
+                  records,
+                  widget.onDrive,
+                  title,
+                ),
+          readout: (index) =>
+              '$title读数 '
+              '${index < values.length ? number(values[index], unit, decimals: decimals) : '—'}',
+          emptyMessage: '区间内无趋势数据',
         ),
-        plotKey: const ValueKey('driving-statistics-chart'),
-        tickLabel: bucketTicks(
-          _actualWindow,
-          calendar,
-          workspace.session.now(),
-          times,
-        ),
-        readoutDate: (t) => _readoutDate(calendar, t),
-        selectedIndex: point,
-        onSelected: (index) => setState(() => driving.select(times, index)),
-        activationIcon: MileafIconName.route,
-        activationLabel: records == null ? '' : recordLabel(workspace, records),
-        onActivateSelected: records == null
-            ? null
-            : () => openDriveRecords(
-                context,
-                workspace,
-                records,
-                widget.onDrive,
-                title,
-              ),
-        readout: (index) =>
-            '$title读数 '
-            '${index < values.length ? number(values[index], unit, decimals: decimals) : '—'}',
-        emptyMessage: '区间内无趋势数据',
-      ),
-      if (times.isNotEmpty)
-        _steppers(
-          driving,
-          times,
-          nextKey: const ValueKey('statistics-driving-next'),
-        ),
-      const SizedBox(height: MileafSpace.section),
-      _consumption(context, calendar, buckets, times),
-      const SizedBox(height: MileafSpace.section),
-      const SectionHeader(title: '区间指标'),
-      const SizedBox(height: MileafSpace.s4),
-      line('能量', totals.energyKwh, 'kWh', decimals: 2),
-      line('净电耗', totals.consumptionWhKmNet, 'Wh/km'),
-      line('毛电耗', totals.consumptionWhKmGross, 'Wh/km'),
-      line('最高速度', totals.speedMaxKmh, 'km/h'),
+        if (times.isNotEmpty)
+          _steppers(
+            driving,
+            times,
+            nextKey: const ValueKey('statistics-driving-next'),
+          ),
+      ]),
       const SizedBox(height: MileafSpace.s12),
-      Text(
-        '按开始日期统计，仅统计已完成的行程',
-        style: context.type.footnote.copyWith(color: context.colors.textMuted),
-      ),
-      if (totals.drives == 0)
-        Padding(
-          padding: const EdgeInsets.only(top: MileafSpace.s8),
-          child: Text(
-            '区间内无已完成行程；零值为服务端真实结果，比率缺失不补零。',
-            style: context.type.body.copyWith(color: context.colors.textMuted),
+      _panel([_consumption(context, calendar, buckets, times)]),
+      const SizedBox(height: MileafSpace.section),
+      _panel([
+        const SectionHeader(title: '区间指标'),
+        const SizedBox(height: MileafSpace.s4),
+        line('能量', totals.energyKwh, 'kWh', decimals: 2),
+        line('净电耗', totals.consumptionWhKmNet, 'Wh/km'),
+        line('毛电耗', totals.consumptionWhKmGross, 'Wh/km'),
+        line('最高速度', totals.speedMaxKmh, 'km/h'),
+        const SizedBox(height: MileafSpace.s12),
+        Text(
+          '按开始日期统计，仅统计已完成的行程',
+          style: context.type.footnote.copyWith(
+            color: context.colors.textMuted,
           ),
         ),
-      // R30.3：说明类折叠改 MileafDisclosure。
-      MileafDisclosure(
-        label: '统计口径',
-        child: const Text(
-          '净电耗采用行程续航差与车辆效率估算能量／里程；毛电耗采用同区间已完成充电的充入电池能量（按结束时间归期）／驾驶里程。总计直接使用区间 totals，不平均各桶比率。',
+        if (totals.drives == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: MileafSpace.s8),
+            child: Text(
+              '区间内无已完成行程；零值为服务端真实结果，比率缺失不补零。',
+              style: context.type.body.copyWith(
+                color: context.colors.textMuted,
+              ),
+            ),
+          ),
+        // R30.3：说明类折叠改 MileafDisclosure。
+        MileafDisclosure(
+          label: '统计口径',
+          child: const Text(
+            '净电耗采用行程续航差与车辆效率估算能量／里程；毛电耗采用同区间已完成充电的充入电池能量（按结束时间归期）／驾驶里程。总计直接使用区间 totals，不平均各桶比率。',
+          ),
         ),
-      ),
-      Text(
-        '校验时间：${calendar.local(result!.checkedAt)}',
-        style: context.type.footnote.copyWith(color: context.colors.textMuted),
-      ),
+        Text(
+          '校验时间：${calendar.local(result!.checkedAt)}',
+          style: context.type.footnote.copyWith(
+            color: context.colors.textMuted,
+          ),
+        ),
+      ]),
       const SizedBox(height: MileafSpace.section),
       const SectionHeader(title: '时间桶明细'),
       for (final bucket in buckets) _bucket(context, bucket, calendar),
@@ -719,10 +802,20 @@ class _StatisticsViewState extends State<_StatisticsView>
           subtitle: _range(calendar),
           times: times,
           series: [
-            ChartSeries(label: '净电耗', values: net),
-            ChartSeries(label: '毛电耗', values: gross),
+            ChartSeries(
+              label: '净电耗',
+              values: net,
+              lineColor: MileafHue.teal.solid(context.colors),
+            ),
+            ChartSeries(
+              label: '毛电耗',
+              values: gross,
+              lineColor: MileafHue.teal.secondarySeries(context.colors),
+              dashed: true,
+            ),
           ],
           semanticsLabel: '净电耗与毛电耗图表',
+          showYAxis: true,
           plotKey: const ValueKey('driving-consumption-chart'),
           tickLabel: bucketTicks(
             _actualWindow,
@@ -737,6 +830,9 @@ class _StatisticsViewState extends State<_StatisticsView>
           readout: (index) =>
               '净电耗读数 ${index < net.length ? number(net[index], 'Wh/km') : '—'}'
               '；毛电耗读数 ${index < gross.length ? number(gross[index], 'Wh/km') : '—'}',
+          readoutBuilder: (index) => Text(
+            '${_readoutDate(calendar, times[index])}\n${number(net[index], 'Wh/km')} / ${number(gross[index], 'Wh/km')}',
+          ),
           note: '不同能量口径分别阅读；缺失值断线，不补零。',
           emptyMessage: '区间内无趋势数据',
         ),
@@ -816,183 +912,204 @@ class _StatisticsViewState extends State<_StatisticsView>
     return [
       Padding(
         padding: const EdgeInsets.only(top: MileafSpace.s8),
-        child: MetricGrid(
-          children: [
-            _metric(
-              '充入电池能量',
-              energy,
-              'kWh',
-              decimals: 2,
-              domain: MileafDataDomain.energy,
-            ),
-            MetricBlock(
-              label: '已知费用合计',
-              value: widget.currency.amountValue(totals.cost),
-              scale: MetricValueScale.metricLg,
-              note: widget.currency.amountNote,
-              // CL01/CL12：费用属 cost 域；缺失（金额为空）仍是中性「—」。
-              hue: MileafDataDomain.cost.hue,
+        child: MileafModuleCard(
+          child: MetricGrid(
+            children: [
+              _metric(
+                '充入电池能量',
+                energy,
+                'kWh',
+                decimals: 2,
+                domain: MileafDataDomain.energy,
+              ),
+              MetricBlock(
+                label: '已知费用合计',
+                value: totals.cost == null
+                    ? null
+                    : widget.currency.amountValue(totals.cost),
+                scale: MetricValueScale.metricLg,
+                note: widget.currency.amountNote,
+                // CL01/CL12：费用属 cost 域；缺失（金额为空）仍是中性「—」。
+                hue: MileafDataDomain.cost.hue,
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: MileafSpace.s12),
+      _panel([
+        TimeSeriesChart(
+          key: ValueKey('charging-$chargingMetric'),
+          // CL12：电量 / 次数属 energy，费用 / 均价属 cost。
+          hue: _chargingDomain.hue,
+          title: '${titles[chargingMetric]}趋势',
+          unit: unit,
+          subtitle: _range(calendar),
+          times: times,
+          series: [
+            ChartSeries(
+              label: labels[chargingMetric],
+              values: values,
+              style: switch (chargingMetric) {
+                0 => ChartSeriesStyle.stem,
+                1 || 2 => ChartSeriesStyle.bars,
+                _ => ChartSeriesStyle.line,
+              },
             ),
           ],
-        ),
-      ),
-      const SizedBox(height: MileafSpace.section),
-      TimeSeriesChart(
-        key: ValueKey('charging-$chargingMetric'),
-        // CL12：电量 / 次数属 energy，费用 / 均价属 cost。
-        hue: _chargingDomain.hue,
-        title: '${titles[chargingMetric]}趋势',
-        unit: unit,
-        subtitle: _range(calendar),
-        times: times,
-        series: [
-          ChartSeries(
-            label: labels[chargingMetric],
-            values: values,
-            style: switch (chargingMetric) {
-              0 => ChartSeriesStyle.stem,
-              1 || 2 => ChartSeriesStyle.bars,
-              _ => ChartSeriesStyle.line,
-            },
+          semanticsLabel: '${titles[chargingMetric]}趋势图表',
+          controls: _controls(
+            labels,
+            chargingMetric,
+            (index) => setState(() => chargingMetric = index),
           ),
-        ],
-        semanticsLabel: '${titles[chargingMetric]}趋势图表',
-        controls: _controls(
-          labels,
-          chargingMetric,
-          (index) => setState(() => chargingMetric = index),
-        ),
-        plotKey: const ValueKey('charging-statistics-chart'),
-        tickLabel: bucketTicks(
-          _actualWindow,
-          calendar,
-          workspace.session.now(),
-          times,
-        ),
-        readoutDate: (t) => _readoutDate(calendar, t),
-        selectedIndex: point,
-        onSelected: (index) => setState(() => charging.select(times, index)),
-        activationIcon: MileafIconName.bolt,
-        activationLabel: records == null
-            ? ''
-            : recordLabel(workspace, records, charging: true),
-        onActivateSelected: records == null
-            ? null
-            : () => openChargeRecords(
-                context,
-                workspace,
-                widget.currency,
-                records,
-                basis!,
-                metric: titles[chargingMetric],
-              ),
-        readout: (index) {
-          final value = index < values.length ? values[index] : null;
-          if (chargingMetric >= 2) {
+          showYAxis: true,
+          plotKey: const ValueKey('charging-statistics-chart'),
+          tickLabel: bucketTicks(
+            _actualWindow,
+            calendar,
+            workspace.session.now(),
+            times,
+          ),
+          readoutDate: (t) => _readoutDate(calendar, t),
+          selectedIndex: point,
+          onSelected: (index) => setState(() => charging.select(times, index)),
+          activationIcon: MileafIconName.bolt,
+          activationLabel: records == null
+              ? ''
+              : recordLabel(workspace, records, charging: true),
+          onActivateSelected: records == null
+              ? null
+              : () => openChargeRecords(
+                  context,
+                  workspace,
+                  widget.currency,
+                  records,
+                  basis!,
+                  metric: titles[chargingMetric],
+                ),
+          readout: (index) {
+            final value = index < values.length ? values[index] : null;
+            if (chargingMetric >= 2) {
+              return '${labels[chargingMetric]}读数 '
+                  '${widget.currency.amountValue(value)}'
+                  '${chargingMetric == 3 ? '/kWh' : ''}';
+            }
             return '${labels[chargingMetric]}读数 '
-                '${widget.currency.amountValue(value)}'
-                '${chargingMetric == 3 ? '/kWh' : ''}';
-          }
-          return '${labels[chargingMetric]}读数 '
-              '${number(value, unit, decimals: chargingMetric == 0 ? 2 : 0)}';
-        },
-        note: chargingMetric >= 2
-            ? richer == null
-                  ? '仅费用已知记录；缺失费用不视为零，合计不保证覆盖全部花费。'
-                  : '有效均价使用费用和入电均有效的同批记录；缺失费用不视为零。'
-            : null,
-        emptyMessage: '区间内无趋势数据',
-      ),
-      if (times.isNotEmpty)
-        _steppers(
-          charging,
-          times,
-          nextKey: const ValueKey('statistics-charging-next'),
+                '${number(value, unit, decimals: chargingMetric == 0 ? 2 : 0)}';
+          },
+          note: chargingMetric >= 2
+              ? richer == null
+                    ? '仅费用已知记录；缺失费用不视为零，合计不保证覆盖全部花费。'
+                    : '有效均价使用费用和入电均有效的同批记录；缺失费用不视为零。'
+              : null,
+          emptyMessage: '区间内无趋势数据',
         ),
-      const SizedBox(height: MileafSpace.section),
-      const SectionHeader(title: 'AC / DC 补能'),
-      const SizedBox(height: MileafSpace.s8),
-      MileafCategoryBars(
-        // CL01/CL02：AC / DC 属 energy 域，两柱同色相两档、未知仍中性。
-        hue: MileafDataDomain.energy.hue,
-        values: [
-          ('AC', energyMissing ? null : totals.acEnergyKwh),
-          ('DC', energyMissing ? null : totals.dcEnergyKwh),
-          if (richer != null)
-            ('未知', energyMissing ? null : richer.totals.unknownEnergyKwh),
-        ],
-        note: '仅已知分类能量；未知分类不归入 AC。',
-      ),
-      textLine(
-        'DC 能量占比（已知分类）',
-        // 已知分类能量为 0 时分母为空，比例是未知而不是 0%。
-        energyMissing ? '—' : _share(totals.dcEnergyShare),
-      ),
-      Text(
-        '占比分母仅为 AC + DC 已知分类能量，不代表全部能量构成。',
-        style: context.type.footnote.copyWith(color: context.colors.textMuted),
-      ),
-      if (richer != null)
+        if (times.isNotEmpty)
+          _steppers(
+            charging,
+            times,
+            nextKey: const ValueKey('statistics-charging-next'),
+          ),
+      ]),
+      const SizedBox(height: MileafSpace.s12),
+      _panel([
+        const SectionHeader(title: 'AC / DC 补能'),
+        const SizedBox(height: MileafSpace.s8),
+        MileafCategoryBars(
+          // CL01/CL02：AC / DC 属 energy 域，两柱同色相两档、未知仍中性。
+          hue: MileafDataDomain.energy.hue,
+          values: [
+            ('AC', energyMissing ? null : totals.acEnergyKwh),
+            ('DC', energyMissing ? null : totals.dcEnergyKwh),
+            if (richer != null)
+              ('未知', energyMissing ? null : richer.totals.unknownEnergyKwh),
+          ],
+          note: '仅已知分类能量；未知分类不归入 AC。',
+        ),
+        textLine(
+          'DC 能量占比（已知分类）',
+          // 已知分类能量为 0 时分母为空，比例是未知而不是 0%。
+          energyMissing ? '—' : _share(totals.dcEnergyShare),
+        ),
         Text(
-          richer.totals.durationKnownSessions == 0
-              ? '分类记录时长缺失'
-              : 'AC ${decimal(richer.totals.acDurationMin)} 分钟、DC ${decimal(richer.totals.dcDurationMin)} 分钟、未知 ${decimal(richer.totals.unknownDurationMin)} 分钟',
+          '占比分母仅为 AC + DC 已知分类能量，不代表全部能量构成。',
           style: context.type.footnote.copyWith(
             color: context.colors.textMuted,
           ),
         ),
-      const SizedBox(height: MileafSpace.section),
-      _classification(context, calendar, buckets, richer, times),
-      const SizedBox(height: MileafSpace.section),
-      const SectionHeader(title: '区间指标'),
-      const SizedBox(height: MileafSpace.s4),
-      line('会话数', totals.sessions, '次'),
-      _amountLine(
-        richer == null ? '已知费用均价' : '有效入电均价',
-        richer == null ? totals.costPerKwh : richer.totals.unitCostAdded.value,
-        perKwh: true,
-      ),
-      if (richer != null) ...[
-        Text(
-          '费用有记录 ${richer.totals.costKnownSessions} / ${richer.totals.sessions} 次',
-          style: context.type.body.copyWith(color: context.colors.text),
-        ),
-        Text(
-          '对应入电 ${decimal(richer.totals.costKnownEnergyKwh)} kWh',
-          style: context.type.body.copyWith(color: context.colors.text),
-        ),
-        Text(
-          richer.totals.durationKnownSessions == 0
-              ? '记录时长 —'
-              : '记录时长 ${decimal(richer.totals.durationMinTotal)} 分钟，${richer.totals.durationKnownSessions} 次有效',
-          style: context.type.body.copyWith(color: context.colors.text),
-        ),
-        _amountLine('有效网侧均价', richer.totals.unitCostGrid.value, perKwh: true),
-      ],
+        if (richer != null)
+          Text(
+            richer.totals.durationKnownSessions == 0
+                ? '分类记录时长缺失'
+                : 'AC ${decimal(richer.totals.acDurationMin)} 分钟、DC ${decimal(richer.totals.dcDurationMin)} 分钟、未知 ${decimal(richer.totals.unknownDurationMin)} 分钟',
+            style: context.type.footnote.copyWith(
+              color: context.colors.textMuted,
+            ),
+          ),
+      ]),
       const SizedBox(height: MileafSpace.s12),
-      Text(
-        '按结束日期统计，仅含已完成的充电',
-        style: context.type.footnote.copyWith(color: context.colors.textMuted),
-      ),
-      if (totals.sessions == 0)
-        Padding(
-          padding: const EdgeInsets.only(top: MileafSpace.s8),
-          child: Text(
-            '区间内无已结束充电；零为真实结果，缺失比率不补零。',
-            style: context.type.body.copyWith(color: context.colors.textMuted),
+      _panel([_classification(context, calendar, buckets, richer, times)]),
+      const SizedBox(height: MileafSpace.section),
+      _panel([
+        const SectionHeader(title: '区间指标'),
+        const SizedBox(height: MileafSpace.s4),
+        line('会话数', totals.sessions, '次'),
+        _amountLine(
+          richer == null ? '已知费用均价' : '有效入电均价',
+          richer == null
+              ? totals.costPerKwh
+              : richer.totals.unitCostAdded.value,
+          perKwh: true,
+        ),
+        if (richer != null) ...[
+          Text(
+            '费用有记录 ${richer.totals.costKnownSessions} / ${richer.totals.sessions} 次',
+            style: context.type.body.copyWith(color: context.colors.text),
+          ),
+          Text(
+            '对应入电 ${decimal(richer.totals.costKnownEnergyKwh)} kWh',
+            style: context.type.body.copyWith(color: context.colors.text),
+          ),
+          Text(
+            richer.totals.durationKnownSessions == 0
+                ? '记录时长 —'
+                : '记录时长 ${decimal(richer.totals.durationMinTotal)} 分钟，${richer.totals.durationKnownSessions} 次有效',
+            style: context.type.body.copyWith(color: context.colors.text),
+          ),
+          _amountLine('有效网侧均价', richer.totals.unitCostGrid.value, perKwh: true),
+        ],
+        const SizedBox(height: MileafSpace.s12),
+        Text(
+          '按结束日期统计，仅含已完成的充电',
+          style: context.type.footnote.copyWith(
+            color: context.colors.textMuted,
           ),
         ),
-      // R30.3：说明类折叠改 MileafDisclosure。
-      MileafDisclosure(
-        label: '统计口径',
-        child: const Text(
-          '充电统计按结束时间归期，进行中不计入。费用只合计已知记录；均价使用服务端对应口径。AC/DC 使用独立能量，不将已知分类强行归一成全部能量。',
+        if (totals.sessions == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: MileafSpace.s8),
+            child: Text(
+              '区间内无已结束充电；零为真实结果，缺失比率不补零。',
+              style: context.type.body.copyWith(
+                color: context.colors.textMuted,
+              ),
+            ),
+          ),
+        // R30.3：说明类折叠改 MileafDisclosure。
+        MileafDisclosure(
+          label: '统计口径',
+          child: const Text(
+            '充电统计按结束时间归期，进行中不计入。费用只合计已知记录；均价使用服务端对应口径。AC/DC 使用独立能量，不将已知分类强行归一成全部能量。',
+          ),
         ),
-      ),
-      Text(
-        '校验时间：${calendar.local(result!.checkedAt)}',
-        style: context.type.footnote.copyWith(color: context.colors.textMuted),
-      ),
+        Text(
+          '校验时间：${calendar.local(result!.checkedAt)}',
+          style: context.type.footnote.copyWith(
+            color: context.colors.textMuted,
+          ),
+        ),
+      ]),
       const SizedBox(height: MileafSpace.section),
       const SectionHeader(title: '时间桶明细'),
       for (final (index, bucket) in buckets.indexed)
@@ -1054,11 +1171,26 @@ class _StatisticsViewState extends State<_StatisticsView>
           subtitle: _range(calendar),
           times: times,
           series: [
-            ChartSeries(label: 'AC', values: ac),
-            ChartSeries(label: 'DC', values: dc),
-            if (richer != null) ChartSeries(label: '未知', values: unknown),
+            ChartSeries(
+              label: 'AC',
+              values: ac,
+              lineColor: MileafHue.mint.solid(context.colors),
+            ),
+            ChartSeries(
+              label: 'DC',
+              values: dc,
+              lineColor: MileafHue.mint.secondarySeries(context.colors),
+              dashed: true,
+            ),
+            if (richer != null)
+              ChartSeries(
+                label: '未知',
+                values: unknown,
+                lineColor: context.colors.seriesNeutral,
+              ),
           ],
           semanticsLabel: 'AC 与 DC 时间分布图表',
+          showYAxis: true,
           plotKey: const ValueKey('charging-classification-chart'),
           tickLabel: bucketTicks(
             _actualWindow,
@@ -1103,58 +1235,70 @@ class _StatisticsViewState extends State<_StatisticsView>
   ) {
     final note = widget.currency.amountNote;
     // R30.3：记录行明细保留原位折叠，折叠行改 MileafDisclosure。
-    return MileafDisclosure(
-      label:
-          '${copy_dates.formatDay(calendar.local(bucket.bucketStart), calendar.local(workspace.session.now()))} '
-          '${number(richer != null && richer.sessions > 0 && richer.energyKnownSessions == 0 ? null : bucket.energyAddedKwh, 'kWh', decimals: 2)}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          line('会话数', bucket.sessions, '次'),
-          textLine('已知费用合计', widget.currency.amountValue(bucket.cost)),
-          if (note != null)
-            Text(
-              note,
-              style: context.type.footnote.copyWith(
-                color: context.colors.textMuted,
+    return _bucketCard(
+      MileafDisclosure(
+        label:
+            '${copy_dates.formatDay(calendar.local(bucket.bucketStart), calendar.local(workspace.session.now()))} '
+            '${number(richer != null && richer.sessions > 0 && richer.energyKnownSessions == 0 ? null : bucket.energyAddedKwh, 'kWh', decimals: 2)}',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            line('会话数', bucket.sessions, '次'),
+            textLine('已知费用合计', widget.currency.amountValue(bucket.cost)),
+            if (note != null)
+              Text(
+                note,
+                style: context.type.footnote.copyWith(
+                  color: context.colors.textMuted,
+                ),
               ),
+            _amountLine(
+              richer == null ? '已知费用均价' : '有效入电均价',
+              richer == null ? bucket.costPerKwh : richer.unitCostAdded.value,
+              perKwh: true,
             ),
-          _amountLine(
-            richer == null ? '已知费用均价' : '有效入电均价',
-            richer == null ? bucket.costPerKwh : richer.unitCostAdded.value,
-            perKwh: true,
-          ),
-          line('AC 充入能量', bucket.acEnergyKwh, 'kWh', decimals: 2),
-          line('DC 充入能量', bucket.dcEnergyKwh, 'kWh', decimals: 2),
-          textLine(
-            'DC 能量占比（已知分类）',
-            richer != null && richer.energyKnownSessions == 0
-                ? '—'
-                : _share(bucket.dcEnergyShare),
-          ),
-        ],
+            line('AC 充入能量', bucket.acEnergyKwh, 'kWh', decimals: 2),
+            line('DC 充入能量', bucket.dcEnergyKwh, 'kWh', decimals: 2),
+            textLine(
+              'DC 能量占比（已知分类）',
+              richer != null && richer.energyKnownSessions == 0
+                  ? '—'
+                  : _share(bucket.dcEnergyShare),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _bucketCard(Widget row) => Padding(
+    padding: const EdgeInsets.only(top: MileafSpace.s12),
+    child: MileafGroupCard(
+      padding: const EdgeInsets.symmetric(horizontal: MileafSpace.cardPad),
+      child: row,
+    ),
+  );
 
   Widget _bucket(
     BuildContext context,
     dto.DrivingBucket bucket,
     CalendarContext calendar,
-  ) => MileafDisclosure(
-    // R30.3：记录行明细保留原位折叠，折叠行改 MileafDisclosure。
-    label:
-        '${copy_dates.formatDay(calendar.local(bucket.bucketStart), calendar.local(workspace.session.now()))} '
-        '${number(bucket.distanceKm, 'km', decimals: 1)}',
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        line('行程数', bucket.drives, '次'),
-        line('能量', bucket.energyKwh, 'kWh', decimals: 2),
-        line('净电耗', bucket.consumptionWhKmNet, 'Wh/km'),
-        line('毛电耗', bucket.consumptionWhKmGross, 'Wh/km'),
-        line('最高速度', bucket.speedMaxKmh, 'km/h'),
-      ],
+  ) => _bucketCard(
+    MileafDisclosure(
+      // R30.3：记录行明细保留原位折叠，折叠行改 MileafDisclosure。
+      label:
+          '${copy_dates.formatDay(calendar.local(bucket.bucketStart), calendar.local(workspace.session.now()))} '
+          '${number(bucket.distanceKm, 'km', decimals: 1)}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          line('行程数', bucket.drives, '次'),
+          line('能量', bucket.energyKwh, 'kWh', decimals: 2),
+          line('净电耗', bucket.consumptionWhKmNet, 'Wh/km'),
+          line('毛电耗', bucket.consumptionWhKmGross, 'Wh/km'),
+          line('最高速度', bucket.speedMaxKmh, 'km/h'),
+        ],
+      ),
     ),
   );
 }

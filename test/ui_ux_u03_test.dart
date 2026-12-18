@@ -25,9 +25,14 @@ List<({int from, int to, int height})> _columnRuns(
   PixelProbe probe,
   Color color, {
   int tolerance = 2,
+  int? beforeY,
 }) {
   final columns = <int, List<int>>{};
-  for (final pixel in probe.find(color, tolerance: tolerance)) {
+  for (final pixel in probe.find(
+    color,
+    tolerance: tolerance,
+    where: (_, y) => beforeY == null || y < beforeY,
+  )) {
     (columns[pixel.dx.toInt()] ??= <int>[]).add(pixel.dy.toInt());
   }
   int longestRun(List<int> values) {
@@ -691,7 +696,7 @@ void main() {
                 child: SizedBox(
                   width: 320,
                   child: chart(
-                    const [10, 20, 30, 40, 50],
+                    const [10, 20, 30, 40, 10],
                     style: ChartSeriesStyle.bars,
                     selectedIndex: 4,
                     plotKey: const ValueKey('u03-plot'),
@@ -704,12 +709,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       final probe = await capturePixels(tester, find.byKey(key), pixelRatio: 2);
-      // R29：选中是 1px 竖线 + 半径 4 的点；末点仍要完整落在盒子里。
+      // V06 柱体与选线同色，仅在柱顶以上量竖线。
+      final plot = tester.getRect(find.byKey(const ValueKey('u03-plot')));
       final rule = [
-        for (final run in _columnRuns(probe, colors.textSecondary))
+        for (final run in _columnRuns(
+          probe,
+          colors.accent,
+          beforeY: (plot.center.dy * probeScale).round(),
+        ))
           if (run.height / probeScale > 40 &&
               (run.to - run.from + 1) / probeScale <= 4)
-            probe.columnBounds(colors.textSecondary, run.from, run.to)!,
+            probe.columnBounds(colors.accent, run.from, run.to)!,
       ];
       expect(rule, hasLength(1), reason: '末点仍画出一条选中竖线');
       expect(rule.single.right, lessThan(probe.width - 1), reason: '竖线不被右缘裁切');
@@ -718,7 +728,11 @@ void main() {
         tolerance: 2,
         where: (x, _) => (x - rule.single.center.dx).abs() <= 10 * probeScale,
       )!;
-      expect(dot.right, lessThan(probe.width - 1), reason: '末点的选中标记不被右缘裁切');
+      expect(
+        dot.right,
+        lessThan(plot.right * probeScale - 1),
+        reason: '末点的选中标记不被右缘裁切',
+      );
       expect(dot.top, greaterThan(0));
     });
   });

@@ -17,7 +17,7 @@ MileafHue activityKindHue(ActivityKind kind) => switch (kind) {
   ActivityKind.charging => MileafHue.mint,
   ActivityKind.online => MileafHue.teal,
   ActivityKind.asleep => MileafHue.mutedPlum,
-  ActivityKind.offline => MileafHue.coral,
+  ActivityKind.offline => MileafHue.mutedPlum,
   ActivityKind.unknown => MileafHue.mutedPlum,
 };
 

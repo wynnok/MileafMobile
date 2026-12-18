@@ -2,7 +2,7 @@
 // 与 MILEAF_RENDER_FONT 时跳过。
 // 机位：P06 统计首页（390 浅深 100%、360/430 浅 100%、390 浅 200%、360 浅
 // 130/150%、360 浅 100% safeArea=0，首屏 + 一屏下滚）、数据状态（empty /
-// missing / legacy 回退 / long）、长期索引、全部指标页、共享日期区间弹层。
+// missing / legacy 回退 / long）、长期专题、全部指标页、共享日期区间弹层。
 import 'dart:convert';
 import 'dart:io';
 
@@ -224,7 +224,7 @@ void main() {
       );
     }
 
-    // 长期索引两入口（分组卡行）。
+    // 长期专题同页展示。
     {
       final boundary = GlobalKey();
       await _pumpStatistics(
@@ -243,7 +243,7 @@ void main() {
       );
       await tester.tap(find.text('长期').hitTestable());
       await tester.pumpAndSettle();
-      await save(tester, boundary, 'long-index-glass-light-360x800-100-top');
+      await save(tester, boundary, 'long-light-360x800-100-top');
     }
 
     // 全部指标页（P15 分组卡列表 + R30.2 页尾说明）。

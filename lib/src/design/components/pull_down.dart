@@ -8,14 +8,15 @@ import '../motion.dart';
 import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
-import 'button.dart' show MileafControlMetrics, MileafPressOverlay;
+import 'button.dart'
+    show MileafPressScale, MileafControlMetrics, MileafPressOverlay;
 import 'glass_surface.dart';
+import 'module.dart';
 
 /// 小胶囊菜单的宽度下限（原 s56*4 的既有值；非间距语义，本地化保留原值）。
 const double kPullDownMenuMinWide = 224.0;
 
-/// CL30/CL31 浮层菜单玻璃背板的定位键：菜单是浮层（不是内容层），背板与底栏
-/// 同一套玻璃参数，测试按这个键取整块背板。
+/// V05 下拉菜单镜片定位键。
 const ValueKey<String> kPullDownMenuSurfaceKey = ValueKey(
   'pull-down-glass-surface',
 );
@@ -106,7 +107,7 @@ class _MileafPullDownState<T> extends State<MileafPullDown<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
+    final colors = MileafModuleCard.controlColors(context);
     final type = context.type;
     final current = widget.options.firstWhere(
       (option) => option.value == widget.value,
@@ -121,56 +122,70 @@ class _MileafPullDownState<T> extends State<MileafPullDown<T>> {
       label: semantic == null ? value : '$semantic $value',
       onTap: onTap,
       excludeSemantics: true,
-      child: MileafGlassSurface.tinted(
-        color: colors.segmentTrack,
-        borderRadius: MileafRadius.fullAll,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: _anchor,
-            onTap: onTap,
-            onHighlightChanged: widget.enabled
-                ? (pressed) => setState(() => _pressed = pressed)
-                : null,
-            customBorder: const StadiumBorder(),
-            highlightColor: Colors.transparent,
-            splashColor: Colors.transparent,
-            child: Container(
-              constraints: BoxConstraints(minHeight: widget.minHeight),
-              padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s12),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: _anchor,
+          onTap: onTap,
+          onHighlightChanged: widget.enabled
+              ? (pressed) => setState(() => _pressed = pressed)
+              : null,
+          customBorder: const StadiumBorder(),
+          highlightColor: Colors.transparent,
+          splashColor: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: MileafLayout.touchTarget(context),
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: MileafPressScale(
+                pressed: _pressed,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: colors.segmentTrack,
+                    borderRadius: MileafRadius.fullAll,
+                  ),
+                  constraints: BoxConstraints(minHeight: widget.minHeight),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MileafSpace.s12,
+                  ),
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      Flexible(
-                        child: Text(
-                          value,
-                          style: type.control.copyWith(
-                            color: widget.enabled
-                                ? colors.text
-                                : colors.textFaint.withValues(alpha: .38),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              value,
+                              style: type.control.copyWith(
+                                color: widget.enabled
+                                    ? colors.text
+                                    : colors.textFaint.withValues(alpha: .38),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                          const SizedBox(width: MileafSpace.s4),
+                          MileafIcon(
+                            MileafIconName.chevronDown,
+                            size: MileafIconMetrics.inline,
+                            color: colors.textSecondary,
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: MileafSpace.s4),
-                      MileafIcon(
-                        MileafIconName.chevronDown,
-                        size: MileafIconMetrics.inline,
-                        color: colors.textSecondary,
+                      Positioned.fill(
+                        child: MileafPressOverlay(
+                          visible: _pressed,
+                          color: colors.pressOverlay,
+                        ),
                       ),
                     ],
                   ),
-                  Positioned.fill(
-                    child: MileafPressOverlay(
-                      visible: _pressed,
-                      color: colors.accentSoft,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -218,7 +233,10 @@ class _PullDownMenu<T> extends StatelessWidget {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     );
-    var rowHeight = MileafControlMetrics.menuRowHeight;
+    var rowHeight = math.max(
+      MileafLayout.touchTarget(context),
+      MileafControlMetrics.menuRowHeight,
+    );
     for (final option in options) {
       painter.text = TextSpan(text: option.label, style: context.type.body);
       painter.layout(maxWidth: math.max(1.0, textWidth));
@@ -244,7 +262,7 @@ class _PullDownMenu<T> extends StatelessWidget {
               minWidth: math.min(anchorWidth, menuWidth),
               maxWidth: menuWidth,
             ),
-            child: MileafGlassSurface.control(
+            child: MileafControlLens(
               key: kPullDownMenuSurfaceKey,
               borderRadius: BorderRadius.circular(
                 MileafControlMetrics.menuRadius,
@@ -367,7 +385,7 @@ class _PullDownRowState<T> extends State<_PullDownRow<T>> {
                   child: IgnorePointer(
                     child: MileafPressOverlay(
                       visible: _pressed,
-                      color: colors.accentSoft,
+                      color: colors.pressOverlay,
                       borderRadius: MileafRadius.smAll,
                     ),
                   ),

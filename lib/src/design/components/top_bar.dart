@@ -9,17 +9,19 @@ import '../motion.dart';
 import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
+import 'button.dart' show MileafPressScale;
 import 'glass_surface.dart';
 import 'large_content_viewer.dart';
 import 'navigation_material.dart';
 
 // 以大标题字号为视觉高度，平台触控尺寸由各控件单独保留。
-const _controlHeight = MileafType.largeTitleSize;
+/// Prism S08.1：顶部胶囊与设置圆钮的视觉高按 36 落地（命中区仍 44/48）。
+const _controlHeight = MileafSpace.topCapsuleHeight;
 
 /// Root page shell: collapsible large title, vehicle lens capsule and settings
 /// circle (R26/PD01).
 ///
-/// 展开态与 canvas 同底；滚动 0–16 期间大标题与收起标题交叉淡出、磨砂材质与
+/// 展开态与 canvas 同底；滚动 0–16 期间大标题与收起标题交叉淡出、实色遮罩与
 /// 分隔线从 0 到 1、外壳高度随之插值（M03，减少动效在 8 处直接切换）。滚动由
 /// [scrollListenable] 驱动：外壳自己监听并只重建自己，页面与工作区不重建。
 class MileafTopBar extends StatefulWidget {
@@ -271,12 +273,14 @@ class _MileafTopBarState extends State<MileafTopBar> {
               Positioned.fill(
                 child: Opacity(
                   opacity: progress,
-                  child: NavigationMaterial(
-                    style: NavigationMaterialStyle.chrome,
-                    borderRadius: BorderRadius.zero,
-                    forceSolid: widget.forceSolid,
-                    solidColor: colors.canvas,
-                    child: const SizedBox.expand(),
+                  child: IgnorePointer(
+                    child: NavigationMaterial(
+                      style: NavigationMaterialStyle.chrome,
+                      borderRadius: BorderRadius.zero,
+                      forceSolid: true,
+                      solidColor: colors.surface,
+                      child: const SizedBox.expand(),
+                    ),
                   ),
                 ),
               ),
@@ -306,9 +310,7 @@ class _MileafTopBarState extends State<MileafTopBar> {
     );
   }
 
-  /// 车辆胶囊 + 设置圆钮。两者都用 ADR0013 选中镜片同款的半透明填充与受光
-  /// 边（不另开模糊），实色路径改用 segmentTrack。胶囊宽度上限是外壳宽度的
-  /// 45%，由调用方传入的 [maxCapsule] 或本行的约束算出。
+  /// 两个控件独立取样。车辆胶囊宽度上限为外壳宽度的 45%。
   Widget _controls(
     BuildContext context, {
     required bool solid,
@@ -378,6 +380,7 @@ class _VehicleCapsule extends StatefulWidget {
 class _VehicleCapsuleState extends State<_VehicleCapsule> {
   final _boxKey = GlobalKey();
   bool _focused = false;
+  bool _pressed = false;
 
   /// M10「抬头或移出即消失」：长按期间移出胶囊就收起浮层。
   void _onMove(LongPressMoveUpdateDetails details) {
@@ -406,6 +409,7 @@ class _VehicleCapsuleState extends State<_VehicleCapsule> {
             context,
             solid: widget.solid,
             focused: _focused,
+            pressed: _pressed,
             child: Semantics(
               button: true,
               label: '选择车辆，${widget.name}',
@@ -417,37 +421,50 @@ class _VehicleCapsuleState extends State<_VehicleCapsule> {
                     onTap: widget.onTap,
                     onFocusChange: (value) => setState(() => _focused = value),
                     highlightColor: colors.pressOverlay,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: MileafSpace.s12,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: MediaQuery(
-                              data: MediaQuery.of(context).copyWith(
-                                textScaler: MileafLayout.rootChromeLabelScaler(
-                                  context,
+                    onHighlightChanged: (v) => setState(() => _pressed = v),
+                    child: MileafPressScale(
+                      pressed: _pressed,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MileafSpace.s12,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MileafIcon(
+                              MileafIconName.car,
+                              size: MileafIconMetrics.inline,
+                              color: colors.text,
+                              stroke: MileafIconMetrics.controlStroke,
+                            ),
+                            const SizedBox(width: MileafSpace.s4),
+                            Flexible(
+                              child: MediaQuery(
+                                data: MediaQuery.of(context).copyWith(
+                                  textScaler:
+                                      MileafLayout.rootChromeLabelScaler(
+                                        context,
+                                      ),
                                 ),
-                              ),
-                              child: Text(
-                                widget.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: context.type.control.copyWith(
-                                  color: colors.textSecondary,
+                                child: Text(
+                                  widget.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.type.control.copyWith(
+                                    color: colors.text,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: MileafSpace.s4),
-                          MileafIcon(
-                            MileafIconName.chevronDown,
-                            size: 12,
-                            color: colors.textMuted,
-                          ),
-                        ],
+                            const SizedBox(width: MileafSpace.s4),
+                            MileafIcon(
+                              MileafIconName.chevronDown,
+                              size: 12,
+                              stroke: MileafIconMetrics.controlStroke,
+                              color: colors.textMuted,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -481,6 +498,7 @@ class _TopBarCircleButton extends StatefulWidget {
 
 class _TopBarCircleButtonState extends State<_TopBarCircleButton> {
   bool _focused = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -499,6 +517,7 @@ class _TopBarCircleButtonState extends State<_TopBarCircleButton> {
             solid: widget.solid,
             circle: true,
             focused: _focused,
+            pressed: _pressed,
             child: Material(
               color: Colors.transparent,
               child: _TopBarInkWell(
@@ -506,13 +525,18 @@ class _TopBarCircleButtonState extends State<_TopBarCircleButton> {
                 onFocusChange: (value) => setState(() => _focused = value),
                 circle: true,
                 highlightColor: colors.pressOverlay,
-                child: Center(
-                  child: MileafIcon(
-                    widget.icon,
-                    size: MileafIconMetrics.nav,
-                    color: enabled
-                        ? colors.textSecondary
-                        : colors.textFaint.withValues(alpha: .38),
+                onHighlightChanged: (v) => setState(() => _pressed = v),
+                child: MileafPressScale(
+                  pressed: _pressed,
+                  child: Center(
+                    child: MileafIcon(
+                      widget.icon,
+                      size: MileafIconMetrics.nav,
+                      stroke: MileafIconMetrics.controlStroke,
+                      color: enabled
+                          ? colors.textSecondary
+                          : colors.textFaint.withValues(alpha: .38),
+                    ),
                   ),
                 ),
               ),
@@ -529,6 +553,7 @@ class _TopBarInkWell extends InkWell {
   const _TopBarInkWell({
     required super.onTap,
     required super.onFocusChange,
+    required super.onHighlightChanged,
     required super.highlightColor,
     required super.child,
     this.circle = false,
@@ -549,11 +574,12 @@ class _TopBarInkWell extends InkWell {
       );
 }
 
-/// 顶栏背板已负责背景模糊，控件镜片只绘制边缘和阴影。
+/// 顶栏只有两个控件各自取样。
 Widget _lens(
   BuildContext context, {
   required bool solid,
   required bool focused,
+  required bool pressed,
   required Widget child,
   bool circle = false,
 }) {
@@ -565,38 +591,33 @@ Widget _lens(
     children: [
       Positioned.fill(
         child: IgnorePointer(
-          child: Center(
-            child: SizedBox(
-              width: circle ? _controlHeight : double.infinity,
-              height: _controlHeight,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (solid)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.segmentTrack,
-                        borderRadius: MileafRadius.fullAll,
-                      ),
-                    )
-                  else
-                    const MileafGlassSurface.control(
+          child: MileafPressScale(
+            pressed: pressed,
+            child: Center(
+              child: SizedBox(
+                width: circle ? _controlHeight : double.infinity,
+                height: _controlHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MileafControlLens(
+                      forceSolid: solid,
                       borderRadius: MileafRadius.fullAll,
-                      blurBackdrop: false,
-                      child: SizedBox.expand(),
+                      child: const SizedBox.expand(),
                     ),
-                  if (focused)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: MileafRadius.fullAll,
-                        border: Border.all(
-                          color: colors.focusRing,
-                          width: 2,
-                          strokeAlign: BorderSide.strokeAlignOutside,
+                    if (focused)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: MileafRadius.fullAll,
+                          border: Border.all(
+                            color: colors.focusRing,
+                            width: 2,
+                            strokeAlign: BorderSide.strokeAlignOutside,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

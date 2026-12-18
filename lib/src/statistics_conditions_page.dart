@@ -322,15 +322,20 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
         MileafIconButton(
           icon: MileafIconName.refresh,
           tooltip: '刷新能耗条件',
+          fill: MileafIconButtonFill.surface,
           onPressed: loading ? null : () => load(force: true),
         ),
       ],
     );
   }
 
-  /// P08 结论卡：所选组电耗 metricLg + 样本限定 + 相关非因果限定。
+  /// P08 结论卡：所选组电耗 display + 样本限定 + 相关非因果限定。
   /// 读屏保留精确半开区间与净电耗口径；可见短标签用空格分隔的组名。
   Widget _selectedGroup(Map<String, dynamic> b) {
+    final zone = source.workspace.calendar!;
+    final range = source.window.range(zone, source.workspace.session.now());
+    final known = b['consumption_wh_km'] != null;
+    final hue = MileafDataDomain.efficiency.hue;
     return Semantics(
       container: true,
       label:
@@ -339,19 +344,23 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
       child: MileafModuleCard.focused(
         // 稳定的 Key：版式断言按卡取矩形，不靠 index（协作者新增卡时不会静默指错）。
         key: const ValueKey('conditions-conclusion'),
-        hue: b['consumption_wh_km'] == null
-            ? null
-            : MileafDataDomain.efficiency.hue,
+        hue: known ? hue : null,
         child: Builder(
           builder: (context) {
             final colors = context.colors;
             final type = context.type;
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  conditionsSpacedLabel(b),
-                  style: type.subheadline.copyWith(color: colors.textSecondary),
+                // S05.4：焦点卡头 = 图标 + 组名 headline + 右端区间 footnote。
+                MileafPeriodHeader(
+                  label: conditionsSpacedLabel(b),
+                  range: range,
+                  leading: MileafIcon(
+                    MileafIconName.thermometer,
+                    size: MileafIconMetrics.cardIcon,
+                    color: colors.textMuted,
+                  ),
                 ),
                 const SizedBox(height: MileafSpace.s12),
                 MileafNumber(
@@ -359,7 +368,7 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
                       ? null
                       : conditionsWhKm(b['consumption_wh_km']),
                   unit: 'Wh/km',
-                  scale: MetricValueScale.metricLg,
+                  scale: MetricValueScale.display,
                 ),
                 const SizedBox(height: MileafSpace.s4),
                 // R02：缺失主值「—」配明确口径，不用巨大符号充当主视觉。
@@ -431,45 +440,46 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('电耗（按里程加权）', style: type.headline),
-                      const SizedBox(height: MileafSpace.s4),
-                      Text(
-                        '按行程平均气温分组，每组 5°C',
-                        style: type.footnote.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ],
+            // S05.4 卡头：图标 + headline；组名与区间已在上方焦点卡说清，
+            // 这里只给「这张图在讲什么」，不再重复一段区间。
+            MileafPeriodHeader(
+              label: '电耗（按里程加权）',
+              leading: MileafIconBadge(
+                MileafIconName.leaf,
+                hue: MileafDataDomain.efficiency.hue,
+              ),
+            ),
+            const SizedBox(height: MileafSpace.s4),
+            Text(
+              '按行程平均气温分组，每组 5°C',
+              style: type.footnote.copyWith(color: colors.textSecondary),
+            ),
+            // R27 步进：圆形图标按钮，两端禁用；语义「上一组 / 下一组」。
+            // 200% 字号下与图题分行，避免标题被两颗 44 的圆钮挤成孤字。
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MileafIconButton(
+                    icon: MileafIconName.back,
+                    tooltip: '上一组',
+                    fill: MileafIconButtonFill.track,
+                    onPressed: selected > 0
+                        ? () => setState(() => selected--)
+                        : null,
                   ),
-                ),
-                // R27 步进：圆形图标按钮，两端禁用；语义「上一组 / 下一组」。
-                Row(
-                  children: [
-                    MileafIconButton(
-                      icon: MileafIconName.back,
-                      tooltip: '上一组',
-                      onPressed: selected > 0
-                          ? () => setState(() => selected--)
-                          : null,
-                    ),
-                    const SizedBox(width: MileafSpace.s4),
-                    MileafIconButton(
-                      icon: MileafIconName.chevron,
-                      tooltip: '下一组',
-                      onPressed: selected < bins.length - 1
-                          ? () => setState(() => selected++)
-                          : null,
-                    ),
-                  ],
-                ),
-              ],
+                  const SizedBox(width: MileafSpace.s4),
+                  MileafIconButton(
+                    icon: MileafIconName.chevron,
+                    tooltip: '下一组',
+                    fill: MileafIconButtonFill.track,
+                    onPressed: selected < bins.length - 1
+                        ? () => setState(() => selected++)
+                        : null,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: MileafSpace.s12),
             Semantics(
@@ -607,6 +617,8 @@ class _ConditionsState extends State<StatisticsConditionsPage> {
   Widget _factsSection(Map<String, dynamic> b) => Padding(
     padding: const EdgeInsets.only(top: MileafSpace.section),
     child: StatisticsTopicFacts(
+      // CL12：本专题只有一个数据域（efficiency），整组兜底一个色相。
+      hue: MileafDataDomain.efficiency.hue,
       facts: [
         StatisticsTopicFact(
           label: '参与',
@@ -855,13 +867,15 @@ class _TemperaturePlot extends CustomPainter {
     }
     // R06.4：左侧留白由共享刻度尺给出（最长刻度宽 + 8），底部按实际行高 + 8。
     final plotBottom = size.height - labelHeight - MileafSpace.s8;
-    final plotTop = valueHeight + MileafSpace.s4;
+    final plotTop = valueHeight + MileafSpace.s8;
     final plotHeight = (plotBottom - plotTop).clamp(1.0, size.height);
     // Baseline and slot labels exist even when every group lacks samples.
     canvas.drawLine(
       Offset(leftPad, plotBottom),
       Offset(size.width, plotBottom),
-      Paint()..color = colors.line,
+      Paint()
+        ..color = colors.lineStrong
+        ..strokeWidth = 1,
     );
     final slot = (size.width - leftPad) / (bins.isEmpty ? 1 : bins.length);
     var xIndex = 0;
@@ -886,10 +900,13 @@ class _TemperaturePlot extends CustomPainter {
       final y = plotBottom - (value - low) / span * plotHeight;
       // R06.5：最多 3 条轻细网格线，基线之外不与数据抢对比。
       if (i > 0 && y >= plotTop) {
-        canvas.drawLine(
+        drawTopicGridLine(
+          canvas,
           Offset(leftPad, y),
           Offset(size.width, y),
-          Paint()..color = colors.line,
+          Paint()
+            ..color = colors.lineStrong
+            ..strokeWidth = 1,
         );
       }
       final p = tickPainters[i];
@@ -914,7 +931,23 @@ class _TemperaturePlot extends CustomPainter {
       // 选中组没有样本时没有对应的读数标签，传 -1 让锚点退回最左一个标签。
       anchorIndex: valueBins.indexOf(selected),
     );
-    final pointColor = MileafDataDomain.efficiency.strong(colors);
+    final pointColor = MileafDataDomain.efficiency.solid(colors);
+    final selectedValue = selected >= 0 && selected < bins.length
+        ? bins[selected]['consumption_wh_km']
+        : null;
+    if (selectedValue is num) {
+      final selectedX = leftPad + slot * (selected + .5);
+      canvas.drawLine(
+        Offset(
+          selectedX,
+          plotBottom - (selectedValue.toDouble() - low) / span * plotHeight,
+        ),
+        Offset(selectedX, plotBottom),
+        Paint()
+          ..color = colors.accent
+          ..strokeWidth = MileafChartGrammar.selectionLine,
+      );
+    }
     var valueIndex = 0;
     for (var i = 0; i < bins.length; i++) {
       final v = bins[i]['consumption_wh_km'];
@@ -927,22 +960,29 @@ class _TemperaturePlot extends CustomPainter {
       if (i == selected) {
         canvas.drawCircle(
           point,
-          MileafChartMetrics.currentHalo,
-          Paint()..color = pointColor.withValues(alpha: .2),
+          MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
+          Paint()..color = colors.surface,
+        );
+        canvas.drawCircle(
+          point,
+          MileafChartGrammar.selectionDot,
+          Paint()
+            ..color = colors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = MileafChartGrammar.selectionRing,
+        );
+      } else {
+        canvas.drawCircle(
+          point,
+          MileafChartMetrics.pointRadius,
+          Paint()
+            ..color = pointColor
+            ..style = bins[i]['sample_status'] == 'adequate'
+                ? PaintingStyle.fill
+                : PaintingStyle.stroke
+            ..strokeWidth = MileafChartMetrics.lineStroke,
         );
       }
-      canvas.drawCircle(
-        point,
-        i == selected
-            ? MileafChartMetrics.currentPoint
-            : MileafChartMetrics.pointRadius,
-        Paint()
-          ..color = pointColor
-          ..style = bins[i]['sample_status'] == 'adequate'
-              ? PaintingStyle.fill
-              : PaintingStyle.stroke
-          ..strokeWidth = MileafChartMetrics.lineStroke,
-      );
       final labelIndex = valueIndex++;
       // 放不下的读数不画（选中组优先保留），避免标签互相叠压。
       if (valueOffsets[labelIndex] case final left?) {
@@ -950,7 +990,7 @@ class _TemperaturePlot extends CustomPainter {
           canvas,
           Offset(
             left,
-            point.dy - valuePainters[labelIndex].height - MileafSpace.s4,
+            point.dy - valuePainters[labelIndex].height - MileafSpace.s8,
           ),
         );
       }
@@ -968,6 +1008,7 @@ class _TemperaturePlot extends CustomPainter {
       old.textScaler != textScaler ||
       old.axisStyle != axisStyle ||
       old.valueStyle != valueStyle ||
+      old.colors != colors ||
       old.scale != scale ||
       old.leftPad != leftPad;
 }

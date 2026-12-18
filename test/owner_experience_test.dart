@@ -66,8 +66,9 @@ void main() {
       briefing: true,
       ownerCapabilities: true,
     );
-    // P01：读值第三行把参照与差值写成一句（CP03 用「持平」写进句子）。
-    expect(find.textContaining('，持平'), findsWidgets);
+    // Prism 概览卡片把参照与差值写成一句（CP03 用「持平」写进句子），
+    // 不再带读值第三行的逗号前缀。
+    expect(find.text('与上月同期持平'), findsWidgets);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('overview-reading-plate')),

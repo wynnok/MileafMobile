@@ -299,7 +299,8 @@ List<(int, double, double)> shareRingArcs({
   for (var i = 0; i < fractions.length; i++) {
     final sweep = fractions[i] * math.pi * 2;
     if (sweep > 0) {
-      arcs.add((i, cursor + pad, sweep - pad * 2));
+      final trim = math.min(pad, sweep / 4);
+      arcs.add((i, cursor + trim, sweep - trim * 2));
     }
     cursor += sweep;
   }
@@ -396,8 +397,8 @@ class _ShareRingLegendRowState extends State<ShareRingLegendRow> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final row = SizedBox(
-      height: MileafShareRingMetrics.legendRow,
+    final row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: MileafLayout.touchTarget(context)),
       child: Row(
         children: [
           Container(
@@ -411,7 +412,7 @@ class _ShareRingLegendRowState extends State<ShareRingLegendRow> {
           const SizedBox(width: MileafSpace.s8),
           // 200% 大字下标签自然宽可超过图例行宽（D-AP10-05，充电方式卡实测
           // 溢出 2px）；标签可收，占比仍靠右。
-          Flexible(
+          Expanded(
             child: Text(
               widget.label,
               maxLines: 1,
@@ -419,7 +420,7 @@ class _ShareRingLegendRowState extends State<ShareRingLegendRow> {
               style: type.body.copyWith(color: colors.textMuted),
             ),
           ),
-          const Spacer(),
+
           Text(
             widget.share,
             style: type.body.copyWith(
@@ -434,6 +435,7 @@ class _ShareRingLegendRowState extends State<ShareRingLegendRow> {
       button: widget.onTap != null,
       enabled: widget.onTap != null,
       label: widget.semanticsLabel ?? '${widget.label} ${widget.share}',
+      value: widget.semanticsLabel == null ? null : widget.share,
       excludeSemantics: true,
       onTap: widget.onTap,
       child: Focus(

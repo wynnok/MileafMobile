@@ -51,11 +51,11 @@ void main() {
       expect(find.textContaining('10月1日–28日'), findsOneWidget);
     });
 
-    testWidgets('结论卡：用车天数 metricLg、一句上下文与必要限定', (tester) async {
+    testWidgets('结论卡：用车天数 display、一句上下文与必要限定', (tester) async {
       await openUsage(tester, dailyClient([]));
       final active = tester.widget<Text>(find.text('用车 5 天'));
       final number = (active.textSpan as TextSpan).children![1] as TextSpan;
-      expect(number.style!.fontSize, MileafType.metricLgSize);
+      expect(number.style!.fontSize, MileafType.displaySize);
       expect(find.text('共 209 km，平均每个用车日 41.8 km'), findsOneWidget);
       expect(find.text('今天尚未结束'), findsOneWidget);
       expect(find.text('活跃 5 天'), findsNothing);

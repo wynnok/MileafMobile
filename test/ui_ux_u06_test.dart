@@ -47,14 +47,18 @@ void main() {
     if (fontPath.isNotEmpty) await loadRenderFonts(cjkFontPath: fontPath);
   });
 
-  testWidgets('U06 同底账目与88高每日充电', (tester) async {
+  testWidgets('U06 窄屏账目与 92 高每日充电', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(app(MockClient((r) async => expansionResponse(r))));
     await tester.pumpAndSettle();
     await tester.tap(navTab('充电'));
     await tester.pumpAndSettle();
     expect(find.byType(MileafHero), findsNothing);
     await tester.scrollUntilVisible(find.byType(StemChart), 100);
-    expect(tester.widget<StemChart>(find.byType(StemChart)).height, 88);
+    expect(tester.widget<StemChart>(find.byType(StemChart)).height, 92);
     final scroll = find
         .descendant(
           of: find.byType(ChargingPage),

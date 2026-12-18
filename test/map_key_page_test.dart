@@ -111,6 +111,147 @@ void main() {
     expect(find.text('正在加载底图'), findsNothing);
   });
 
+  testWidgets('地图 Key 输入默认遮蔽，显示开关不写入配置', (tester) async {
+    final keys = MapKeyController(TestKeyStore());
+    await keys.restore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mileafTheme(Brightness.light),
+        home: MapPrivacyPage(
+          consent: MapConsentController(),
+          providerName: '高德地图',
+          keys: keys,
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byType(TextField),
+      'synthetic-map-key-for-display-test',
+    );
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isTrue,
+    );
+    await tester.tap(find.text('显示'));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isFalse,
+    );
+    await tester.tap(find.text('隐藏'));
+    await tester.pump();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).obscureText,
+      isTrue,
+    );
+    expect(keys.savedKey, isNull);
+  });
+
+  testWidgets('清除 Key 使用共享弹层，取消保留且320大字可确认', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final keys = await configuredMapKeys();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mileafTheme(Brightness.dark),
+        home: MapPrivacyPage(
+          consent: MapConsentController(),
+          providerName: '高德地图',
+          keys: keys,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('清除已保存的 Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清除已保存的 Key'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(MileafSheetFrame);
+    expect(sheet, findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(
+      find.descendant(of: sheet, matching: find.byType(MileafGlassSurface)),
+      findsNothing,
+    );
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MileafSheetFrame), findsNothing);
+    expect(keys.available, isTrue);
+    await tester.ensureVisible(find.text('清除已保存的 Key'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清除已保存的 Key'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('清除 Key'));
+    await tester.pumpAndSettle();
+    expect(find.text('清除 Key').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('清除 Key'));
+    await tester.pumpAndSettle();
+    expect(keys.available, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('地图状态图标保留语义色', (tester) async {
+    const colors = MileafColors.dark();
+    MileafIcon statusIcon() => tester.widget<MileafIcon>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MileafIcon && widget.name == MileafIconName.mapPin,
+      ),
+    );
+
+    final keys = await configuredMapKeys();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mileafTheme(Brightness.dark),
+        home: MapPrivacyPage(
+          consent: MapConsentController(),
+          providerName: '高德地图',
+          keys: keys,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(statusIcon().color, colors.textMuted);
+
+    keys.keyForMap();
+    await keys.save('b' * 32);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mileafTheme(Brightness.dark),
+        home: MapPrivacyPage(
+          key: const ValueKey('restart'),
+          consent: MapConsentController(),
+          providerName: '高德地图',
+          keys: keys,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(statusIcon().color, colors.warningGraphic);
+
+    final failed = MapKeyController(TestKeyStore()..failRead = true);
+    await failed.restore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mileafTheme(Brightness.dark),
+        home: MapPrivacyPage(
+          key: const ValueKey('failed'),
+          consent: MapConsentController(),
+          providerName: '高德地图',
+          keys: failed,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(statusIcon().color, colors.error);
+  });
+
   testWidgets('安装包信息延迟读取，显示平台绑定信息并可复制', (tester) async {
     final keys = MapKeyController(TestKeyStore());
     await keys.restore();

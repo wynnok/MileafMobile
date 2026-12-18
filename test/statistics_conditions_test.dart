@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/semantic.dart';
 
 import 'statistics_test.dart' show openStats, pickPeriod, fixture;
 import 'statistics_usage_test.dart' show usageClient, usageFixture, setCoverage;
@@ -57,7 +58,17 @@ Map<String, dynamic> conditionsFixture() => {
 };
 Future<void> openConditions(WidgetTester tester) async {
   const topicKey = ValueKey('statistics-topic-能耗');
-  await tester.scrollUntilVisible(find.byKey(topicKey), 200);
+  await tester.scrollUntilVisible(
+    find.byKey(topicKey),
+    200,
+    scrollable: find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        )
+        .last,
+  );
   await Scrollable.ensureVisible(
     tester.element(find.byKey(topicKey)),
     alignment: .5,
@@ -66,6 +77,18 @@ Future<void> openConditions(WidgetTester tester) async {
   await tester.tap(find.byKey(topicKey));
   await tester.pumpAndSettle();
 }
+
+Finder pageScrollable() => find
+    .byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    )
+    .first;
+
+Finder get focusCard => find.byWidgetPredicate(
+  (widget) =>
+      widget is MileafModuleCard && widget.emphasis == MileafCardEmphasis.focus,
+);
 
 void main() {
   testWidgets('能耗条件显示负温度半开组与服务端配对值并下钻完整证据', (tester) async {
@@ -101,6 +124,12 @@ void main() {
     await openConditions(tester);
     expect(find.text('不同温度下的电耗'), findsOneWidget);
     expect(find.text('未知温度 2 趟'), findsOneWidget);
+    expect(focusCard, findsOneWidget);
+    expect(tester.widget<MileafModuleCard>(focusCard).solid, isTrue);
+    expect(
+      tester.widget<MileafModuleCard>(focusCard).hue,
+      MileafDataDomain.efficiency.hue,
+    );
     await tester.scrollUntilVisible(
       find.widgetWithText(StatusChip, '−5至0°C').hitTestable(),
       120,
@@ -151,7 +180,11 @@ void main() {
     );
     await openConditions(tester);
     final groups = find.byType(MileafPullDown<int>);
-    await tester.scrollUntilVisible(groups.hitTestable(), 120);
+    await tester.scrollUntilVisible(
+      groups.hitTestable(),
+      120,
+      scrollable: pageScrollable(),
+    );
     await tester.tap(groups);
     await tester.pumpAndSettle();
     await tester.tap(
@@ -161,14 +194,28 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('0 Wh/km'), -120);
+    await tester.scrollUntilVisible(
+      find.text('0 Wh/km'),
+      -120,
+      scrollable: pageScrollable(),
+    );
     expect(find.text('0 Wh/km'), findsOneWidget);
     final next = find.byTooltip('下一组');
-    await tester.scrollUntilVisible(next.hitTestable(), 120);
+    await tester.scrollUntilVisible(
+      next.hitTestable(),
+      120,
+      scrollable: pageScrollable(),
+    );
     await tester.tap(next);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('— Wh/km'), -120);
+    await tester.scrollUntilVisible(
+      find.text('— Wh/km'),
+      -120,
+      scrollable: pageScrollable(),
+    );
     expect(find.text('样本较少，仅供参考'), findsOneWidget);
+    expect(tester.widget<MileafModuleCard>(focusCard).solid, isFalse);
+    expect(tester.widget<MileafModuleCard>(focusCard).hue, isNull);
     expect(tester.takeException(), isNull);
   });
   testWidgets('条件请求失败独立重试并保留上次快照', (tester) async {

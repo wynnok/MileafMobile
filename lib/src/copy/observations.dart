@@ -12,8 +12,9 @@ String lastRefreshLine(DateTime time, DateTime today) =>
 String summarySource(String refreshedAt) =>
     '车况$lastRefresh $refreshedAt。本期与对比分别生成，非同时快照。';
 
-String stateSince(DateTime since, DateTime now) =>
-    '状态始于 ${formatRelative(since, now)}';
+/// 状态起始句。Prism 概览在充电时写「充电始于」，其余状态沿用「状态始于」。
+String stateSince(DateTime since, DateTime now, {String? label}) =>
+    '${label ?? '状态'}始于 ${formatRelative(since, now)}';
 
 String? batteryRecordLine({
   required bool hasLevel,

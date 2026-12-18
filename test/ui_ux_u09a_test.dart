@@ -342,7 +342,17 @@ Future<void> openUsage(
     () => zone,
     statisticsInsights: true,
   );
-  await tester.scrollUntilVisible(find.text('节奏').hitTestable(), 150);
+  await tester.scrollUntilVisible(
+    find.text('节奏').hitTestable(),
+    150,
+    scrollable: find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is Scrollable &&
+              widget.axisDirection == AxisDirection.down,
+        )
+        .last,
+  );
   await tester.tap(find.text('节奏').first);
   await tester.pumpAndSettle();
 }
@@ -430,7 +440,7 @@ void main() {
     final active = tester.widget<Text>(find.text('用车 5 天'));
     expect(
       ((active.textSpan as TextSpan).children![1] as TextSpan).style!.fontSize,
-      MileafType.metricLgSize,
+      MileafType.displaySize,
     );
     expect(
       MileafLayout.largeText(tester.element(find.text('用车 5 天'))),
@@ -449,6 +459,7 @@ void main() {
       for (final background in [
         colors.surface,
         Color.alphaBlend(colors.accentSoft, colors.canvas),
+        MileafHue.sky.surface(colors),
       ]) {
         expect(contrast(colors.text, background), greaterThanOrEqualTo(4.5));
         expect(

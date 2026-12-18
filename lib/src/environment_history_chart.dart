@@ -45,7 +45,7 @@ class EnvironmentHistoryChart extends StatelessWidget {
     final domain = temperatureDomain(series);
     final labels = temperatureAxisLabels(domain);
     final axisPad = historyAxisPad(labels, axisStyle, scaler);
-    final line = MileafDataDomain.climate.strong(colors);
+    final line = MileafDataDomain.climate.solid(colors);
     final selectedIndex = nearestEnvironmentIndex(series.samples, selectedAt);
     final previous = previousEnvironmentIndex(series.samples, selectedIndex);
     final next = nextEnvironmentIndex(series.samples, selectedIndex);
@@ -272,7 +272,7 @@ class _EnvironmentHistoryPainter extends CustomPainter {
         Offset(x, plot.top),
         Offset(x, plot.bottom),
         Paint()
-          ..color = colors.textFaint
+          ..color = colors.accent
           ..strokeWidth = MileafChartGrammar.selectionLine,
       );
       for (final value in [sample.insideTempC, sample.outsideTempC]) {
@@ -280,13 +280,16 @@ class _EnvironmentHistoryPainter extends CustomPainter {
         final point = Offset(x, yOf(value));
         canvas.drawCircle(
           point,
-          MileafChartMetrics.currentPoint + MileafChartMetrics.currentRing,
+          MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
           Paint()..color = colors.surface,
         );
         canvas.drawCircle(
           point,
-          MileafChartMetrics.currentPoint,
-          Paint()..color = line,
+          MileafChartGrammar.selectionDot,
+          Paint()
+            ..color = colors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = MileafChartGrammar.selectionRing,
         );
       }
     }
@@ -330,7 +333,7 @@ class EnvironmentLineSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = MileafDataDomain.climate.strong(context.colors);
+    final color = MileafDataDomain.climate.solid(context.colors);
     return SizedBox(
       width: width,
       height: MileafChartMetrics.lineStroke * 3,

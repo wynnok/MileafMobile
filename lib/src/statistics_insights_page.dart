@@ -27,6 +27,16 @@ import 'record_drill.dart';
 import 'copy/records.dart' as labels;
 
 /// A topic receives the same vehicle/calendar selection, never a derived total.
+/// 补能专题读取失败：宿主在多处复用同一句，避免同串重复出现在页面。
+const String _chargingReadFailed = '充电统计读取失败';
+
+const _overviewTopics = {
+  'usage': '节奏',
+  'energy': '能耗',
+  'charging': '补能',
+  'long': '长期',
+};
+
 class StatisticsInsightsContext {
   StatisticsInsightsContext(
     this.workspace,
@@ -50,6 +60,13 @@ class StatisticsInsightsContext {
 
 typedef StatisticsTopicBuilder = Widget Function(
   StatisticsInsightsContext context,
+);
+
+/// 合并长期专题时，宿主统一安排滚动、焦点与页尾说明。
+typedef ObservationSectionBuilder = Widget Function(
+  Widget body,
+  List<MileafDataNoteGroup> notes,
+  bool hasFocus,
 );
 
 class StatisticsInsightsPage extends StatefulWidget {
@@ -291,15 +308,12 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     final capturedRevision = workspace.revision;
     final capturedOwner = workspace.session.current;
     final capturedZone = workspace.calendar?.identifier;
-    // U08 owns the long index and legacy route. Topic layouts migrate in U09.
     final zone = workspace.calendar!;
     // R30.3：折叠一律用 MileafDisclosure；区间进 meta（CP04 DF3），
     // 精确窗口与时区留在展开内容里。
     final body = Column(
       children: [
-        // D-AP12a-01：五个 W4 专题页自带 R25 身份块与页尾「关于这些数据」，
-        // 宿主不再叠加区间/说明折叠（否则区间同屏两次）；long 与 legacy
-        // 路由仍由宿主提供说明。
+        // 专题自带页尾说明，旧版由宿主提供区间。
         if (!widget.topics.containsKey(key))
           MileafContent(
             child: Padding(
@@ -323,10 +337,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
             ),
           ),
         Expanded(
-          child: key == 'long'
-              ? longTopics()
-              : widget.topics[key]?.call(captured) ??
-                    widget.legacyBuilder(selection),
+          child:
+              widget.topics[key]?.call(captured) ??
+              widget.legacyBuilder(selection),
         ),
       ],
     );
@@ -354,10 +367,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                     child: MileafNavigationRow(
                       title: Text(
                         const {
-                              'usage': '节奏',
-                              'energy': '能耗',
-                              'charging': '补能',
-                              'long': '长期',
+                              ..._overviewTopics,
                               'range': '长期续航',
                               'parking': '停放观察',
                               'legacy': '原始统计指标',
@@ -504,7 +514,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       }
     } catch (_) {
       if (mounted && ticket == sequence) {
-        setState(() => chargingError = '充电统计读取失败');
+        setState(() => chargingError = _chargingReadFailed);
       }
     }
   }
@@ -558,36 +568,6 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         revalidate: foreground,
       );
 
-  /// P06 长期索引两入口：分组卡行（R24），动作行动词短语（R30.3），
-  /// 索引不为摘要预取数据（U08 合同不变）。
-  Widget longTopics() => ListView(
-    padding: MileafLayout.pagePadding(context),
-    children: [
-      MileafGroupCard(
-        child: Column(
-          children: [
-            for (final entry in const {
-              'range': ('展开长期续航', 'range_observations'),
-              'parking': ('展开停放观察', 'parking_observations'),
-            }.entries)
-              MileafGroupRow(
-                title: entry.value.$1,
-                meta: features?[entry.value.$2] == true
-                    ? null
-                    : messages.unsupportedMessage('此专题'),
-                trailing: MileafIcon(
-                  MileafIconName.chevron,
-                  size: MileafIconMetrics.inline,
-                  color: context.colors.textFaint,
-                ),
-                onTap: () => selectTopic(entry.key),
-                bottomLine: entry.key == 'range',
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
   Widget _allMetricsAction() => TextButton.icon(
     // CL14：图标复述按钮词义——「全部指标」是一份指标清单。
     icon: MileafIcon(
@@ -617,10 +597,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         if (topic != 'overview')
           MileafNavigationRow(
             title: Text(
-              const {
+              {
+                    ..._overviewTopics,
                     'usage': '用车节奏',
-                    'energy': '能耗',
-                    'charging': '补能',
                     'long': '长期观察',
                     'range': '长期续航',
                     'parking': '停放观察',
@@ -651,6 +630,10 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                 children: [
                   Expanded(
                     child: StatisticsPeriodControls(
+                      showRange:
+                          topic == 'overview' ||
+                          topic == 'long' ||
+                          topic == 'range',
                       selection: selection,
                       calendar: workspace.calendar!,
                       now: workspace.session.now(),
@@ -676,7 +659,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                     child: MileafIconButton(
                       icon: MileafIconName.refresh,
                       tooltip: '刷新统计',
-                      fill: MileafIconButtonFill.track,
+                      fill: MileafIconButtonFill.surface,
                       onPressed: busy ? null : () => load(force: true),
                     ),
                   ),
@@ -763,11 +746,10 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
               ],
             ),
           Expanded(
-            child: topic == 'long'
-                ? longTopics()
-                : topic != 'overview' &&
-                      topic != 'charging' &&
-                      widget.topics.containsKey(topic)
+            child:
+                topic != 'overview' &&
+                    topic != 'charging' &&
+                    widget.topics.containsKey(topic)
                 ? widget.topics[topic]!(topicContext())
                 : widget.legacyBuilder(selection),
           ),
@@ -776,8 +758,11 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     }
     final data = current;
     if (data == null) {
-      final content = topic == 'long'
-          ? longTopics()
+      final content = topic == 'long' && features == null
+          ? const Align(
+              alignment: Alignment.topCenter,
+              child: MileafProgressLine(),
+            )
           : topic != 'overview' &&
                 features != null &&
                 widget.topics.containsKey(topic)
@@ -817,12 +802,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                       runSpacing: MileafSpace.s4,
                       alignment: WrapAlignment.center,
                       children: [
-                        for (final entry in const {
-                          'usage': '节奏',
-                          'energy': '能耗',
-                          'charging': '补能',
-                          'long': '长期',
-                        }.entries)
+                        for (final entry in _overviewTopics.entries)
                           TextButton(
                             onPressed: () => selectTopic(entry.key),
                             child: Text(entry.value),
@@ -858,6 +838,8 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     final enhanced = insights.DrivingStats.fromJson(data);
     final comparable =
         other != null && canCompare(data, other, cal, selection.period);
+    final prior = other == null ? null : insights.DrivingStats.fromJson(other);
+    final reason = comparable ? null : _comparisonReason(enhanced, prior);
     final contextData = StatisticsInsightsContext(
       workspace,
       widget.currency,
@@ -870,9 +852,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       children: [
         if (topic != 'overview') insightHeader(),
         Expanded(
-          child: topic == 'long'
-              ? longTopics()
-              : topic != 'overview' && widget.topics.containsKey(topic)
+          child: topic != 'overview' && widget.topics.containsKey(topic)
               ? widget.topics[topic]!(contextData)
               : topic != 'overview'
               ? widget.legacyBuilder(selection)
@@ -884,10 +864,11 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                       SizedBox(height: MileafLayout.rootTopClearance(context)),
                     insightHeader(),
                     Padding(
-                      // §6 退让阶梯第 1 步：去掉与期间行重复的 8 间距。
                       padding: EdgeInsets.fromLTRB(
                         MileafLayout.pageInset(context),
-                        0,
+                        // Prism S05.4：期间行到焦点卡 12（与概览、行程、
+                        // 充电同一节奏），不再因为要省首屏高度而不留间距。
+                        MileafSpace.s12,
                         MileafLayout.pageInset(context),
                         0,
                       ),
@@ -909,23 +890,25 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                               onAction: retryReference,
                             ),
                           MileafModuleCard.focused(
-                            hue: MileafDataDomain.journey.hue,
+                            hue: stats.totals.drives > 0
+                                ? MileafDataDomain.journey.hue
+                                : null,
                             padding: const EdgeInsets.fromLTRB(
-                              MileafSpace.s8,
-                              MileafSpace.s8,
-                              MileafSpace.s8,
-                              MileafSpace.s4,
+                              MileafSpace.cardPad,
+                              MileafSpace.cardPad,
+                              MileafSpace.cardPad,
+                              MileafSpace.s12,
                             ),
                             footer: Padding(
                               padding: const EdgeInsets.fromLTRB(
-                                MileafSpace.s8,
+                                MileafSpace.cardPad,
                                 0,
-                                MileafSpace.s8,
-                                MileafSpace.s4,
+                                MileafSpace.cardPad,
+                                MileafSpace.cardPad,
                               ),
                               child: _mileageChartTile(
                                 enhanced,
-                                other,
+                                prior,
                                 comparable,
                                 cal,
                               ),
@@ -934,17 +917,19 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                               builder: (context) => _conclusionTile(
                                 context,
                                 stats,
-                                enhanced,
-                                paired,
-                                comparable,
-                                other,
+                                reason,
+                                prior?.totals.distanceKm,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    _questionTiles(enhanced),
+                    _questionTiles(
+                      enhanced,
+                      prior?.totals.netConsumptionPaired.valueWhKm,
+                      reason,
+                    ),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         MileafLayout.pageInset(context),
@@ -976,10 +961,37 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   /// 0 位分叉；同一指标在两处显示不同精度会让人以为读数不同，故统一取整。
   String _whKm(num value) => grouped(value);
 
+  static const _missingComparison = '缺少可比数据，暂不比较';
+
+  String _comparisonReason(
+    insights.DrivingStats stats,
+    insights.DrivingStats? prior,
+  ) {
+    if (prior == null) return '暂无参照，暂不比较';
+    for (final data in [stats, prior]) {
+      if (data.totals.comparisonQuality.sampleStatus == 'insufficient_data') {
+        return '样本不足，暂不比较';
+      }
+    }
+    final a = stats.totals, b = prior.totals;
+    if (stats.rangeKind != null &&
+            prior.rangeKind != null &&
+            stats.rangeKind != prior.rangeKind ||
+        a.comparisonQuality.method != b.comparisonQuality.method ||
+        a.comparisonQuality.version != b.comparisonQuality.version ||
+        a.netConsumptionPaired.method != b.netConsumptionPaired.method ||
+        a.netConsumptionPaired.version != b.netConsumptionPaired.version) {
+      return '统计方式不同，暂不比较';
+    }
+    return _missingComparison;
+  }
+
   /// CP03：比较结果写成句子（多/少/持平），不用箭头；CP02：比较对象用真实名称。
-  String _mileageDeltaText(num current, num? reference, bool comparable) {
+  String _mileageDeltaText(num current, num? reference, String? reason) {
     final name = _compareName;
-    if (!comparable || reference == null) return '统计方式不同，暂不比较';
+    if (reason != null || reference == null) {
+      return reason ?? _missingComparison;
+    }
     if (reference == 0) return '$name为 0，无法比较';
     final delta = current - reference;
     final range = _referenceRange();
@@ -995,6 +1007,14 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       : _referenceRange();
 
   /// DF3 本期区间（本地日历）。
+  /// 已加载窗口的真实区间（卡头用；文本与读法都来自同一处格式化）。
+  PeriodRange? get _windowRange {
+    final window = loadedWindow;
+    final cal = workspace.calendar;
+    if (window == null || cal == null) return null;
+    return window.range(cal, workspace.session.now());
+  }
+
   String _currentRange() {
     final window = loadedWindow;
     final cal = workspace.calendar;
@@ -1019,88 +1039,45 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     );
   }
 
-  /// P06 结论卡：期间名与区间一句、metricLg 主值、右侧 metricSm 趟数、
-  /// 一句比较（多/少/持平）与「查看对比明细」下钻。
+  /// 仅在 Sky 卡头内解析反白前景，图表使用页面主题。
   Widget _conclusionTile(
     BuildContext context,
     legacy.DrivingStats stats,
-    insights.DrivingStats enhanced,
-    Map? paired,
-    bool comparable,
-    Map<String, dynamic>? other,
+    String? reason,
+    num? referenceKm,
   ) {
-    final referenceKm = other == null
-        ? null
-        : legacy.DrivingStats.fromJson(other).totals.distanceKm;
     final colors = context.colors;
     final type = context.type;
-    // CP06 下钻行：以「查看」开头、行尾箭头；命中区 44，视觉只占一行文字高度。
-    final drill = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: MileafLayout.touchTarget(context)),
-      child: InkWell(
-        onTap: () => selectTopic('energy'),
-        borderRadius: MileafRadius.smAll,
-        focusColor: Colors.transparent,
-        hoverColor: colors.pressOverlay,
-        highlightColor: colors.pressOverlay,
-        child: MileafFocusRing(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '查看对比明细',
-                  style: type.control.copyWith(color: colors.accentStrong),
-                ),
-                const SizedBox(width: MileafSpace.s4),
-                MileafIcon(
-                  MileafIconName.chevron,
-                  size: MileafIconMetrics.inline,
-                  color: colors.accentStrong,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final drill = MileafFocusPill.action(
+      icon: MileafActionIcon.compare,
+      label: '查看对比明细',
+      onPressed: () => selectTopic('energy'),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '$_periodName ${_currentRange()}',
-          style: type.subheadline.copyWith(color: colors.textSecondary),
+        MileafPeriodHeader(
+          label: '$_periodName里程',
+          range: _windowRange,
+          trailing: MileafFocusPill.badge(label: '${stats.totals.drives} 趟'),
         ),
-        const SizedBox(height: MileafSpace.s4),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: MetricBlock(
-                value: grouped(stats.totals.distanceKm, decimals: 1),
-                unit: 'km',
-                scale: MetricValueScale.metricLg,
-                semanticLabel:
-                    '$_periodName ${grouped(stats.totals.distanceKm, decimals: 1)} 公里',
-              ),
-            ),
-            const SizedBox(width: MileafSpace.s12),
-            Text(
-              '${stats.totals.drives} 趟',
-              style: type.subheadline.copyWith(color: colors.textSecondary),
-            ),
-          ],
+        const SizedBox(height: MileafSpace.s8),
+        MetricBlock(
+          value: grouped(stats.totals.distanceKm, decimals: 1),
+          unit: 'km',
+          scale: MetricValueScale.display,
+          semanticLabel:
+              '$_periodName ${grouped(stats.totals.distanceKm, decimals: 1)} 公里',
         ),
-        const SizedBox(height: MileafSpace.s4),
         // 大字（200%）时句子与下钻分两行：句子占满宽，按钮在下一行左对齐，
         // 否则右下的按钮会把比较句挤成一字一行。
-        if (other == null && loadedWindow!.bucket != 'day')
+        if (referenceKm == null && loadedWindow!.bucket != 'day')
           const SizedBox.shrink()
         else if (MileafLayout.largeText(context)) ...[
+          const SizedBox(height: MileafSpace.s8),
           Text(
-            _mileageDeltaText(stats.totals.distanceKm, referenceKm, comparable),
-            style: type.subheadline.copyWith(color: colors.textSecondary),
+            _mileageDeltaText(stats.totals.distanceKm, referenceKm, reason),
+            style: type.footnote.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: MileafSpace.s4),
           Align(alignment: AlignmentDirectional.centerStart, child: drill),
@@ -1112,9 +1089,9 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
                   _mileageDeltaText(
                     stats.totals.distanceKm,
                     referenceKm,
-                    comparable,
+                    reason,
                   ),
-                  style: type.subheadline.copyWith(color: colors.textSecondary),
+                  style: type.footnote.copyWith(color: colors.textSecondary),
                 ),
               ),
               drill,
@@ -1127,113 +1104,175 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   /// Same-surface mileage bars with a comparable dashed reference.
   Widget _mileageChartTile(
     insights.DrivingStats enhanced,
-    Map<String, dynamic>? other,
+    insights.DrivingStats? prior,
     bool comparable,
     CalendarContext cal,
   ) {
     final window = loadedWindow!;
     final title = window.labels.mileageTitle;
+    if (enhanced.buckets.isEmpty) {
+      return StateView(
+        kind: StateViewKind.empty,
+        compact: true,
+        icon: MileafIconName.route,
+        title: enhanced.totals.drives == 0
+            ? messages.emptyMessage(terms.trip)
+            : messages.emptyMessage(title),
+        message: '切换期间或刷新后再查看',
+        textActionLabel: '刷新',
+        onTextAction: () => load(force: true),
+      );
+    }
     final times = enhanced.buckets.map((b) => b.bucketStart).toList();
     final values = enhanced.buckets
         .map<num?>((b) => b.distanceKm.toDouble())
         .toList();
-    final referenceBuckets = other == null
+    final referenceBuckets = prior == null
         ? const <num?>[]
-        : insights.DrivingStats.fromJson(other).buckets
-              .map<num?>((b) => b.distanceKm.toDouble())
-              .toList();
+        : prior.buckets.map<num?>((b) => b.distanceKm.toDouble()).toList();
     final now = workspace.session.now();
     final tick = bucketTicks(window, cal, now, times);
     String bucketLabel(DateTime time) => bucketReadout(window, cal, now, time);
 
-    var selected = times.isEmpty ? 0 : times.length - 1;
+    var selected = times.length - 1;
     for (var i = times.length - 1; i >= 0; i--) {
       if (i < values.length && (values[i] ?? 0) > 0) {
         selected = i;
         break;
       }
     }
-    if (pointTouched && times.isNotEmpty) selected = _selectedPoint(times);
+    if (pointTouched) selected = _selectedPoint(times);
     final records =
         recordBasis(current, workspace, charging: false) != null &&
             (enhanced.buckets.elementAtOrNull(selected)?.drives ?? 0) > 0
         ? recordWindow(window, cal, times[selected])
         : null;
-    return Semantics(
-      label: comparable ? '$title，本期与参照' : title,
-      child: TimeSeriesChart(
-        key: const ValueKey('statistics-insights-chart-frame'),
-        onActivateSelected: records != null && window.bucket == 'day'
-            ? () => openDriveRecords(
-                context,
-                workspace,
-                records,
-                widget.onDrive,
-                title,
-              )
-            : null,
-        activationIcon: MileafIconName.route,
-        activationLabel: labels.allDrives,
-        trailing: records == null || window.bucket == 'day'
-            ? null
-            : TextButton.icon(
-                icon: MileafIcon(
-                  MileafIconName.route,
-                  size: MileafIconMetrics.inline,
-                  color: context.colors.accentStrong,
-                ),
-                onPressed: () => openDriveRecords(
-                  context,
-                  workspace,
-                  records,
-                  widget.onDrive,
-                  title,
-                ),
-                label: Text(
-                  recordLabel(workspace, records),
-                  semanticsLabel: copy.readRangeLabel(
-                    recordLabel(workspace, records),
+    final colors = context.colors;
+    final type = context.type;
+    final VoidCallback? open = records == null
+        ? null
+        : () {
+            openDriveRecords(
+              context,
+              workspace,
+              records,
+              widget.onDrive,
+              title,
+            );
+          };
+    final actionLabel = records == null
+        ? null
+        : window.bucket == 'day'
+        ? labels.allDrives
+        : recordLabel(workspace, records);
+    // Prism §5.5：图表卡自带卡头（名称 + 单位 + 右侧下钻），图内不再重复标题行。
+    // Prism S05.5：卡头在默认字号下是「名称 单位 …… 下钻」一行；大字时
+    // 下钻文字自然折到第二行，而不是把标题挤到溢出。
+    final header = Wrap(
+      runAlignment: WrapAlignment.center,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: MileafSpace.s8,
+      runSpacing: MileafSpace.s4,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, style: type.headline.copyWith(color: colors.text)),
+            const SizedBox(width: MileafSpace.s8),
+            Text(
+              'km',
+              style: type.footnote.copyWith(color: colors.textSecondary),
+            ),
+          ],
+        ),
+        if (open != null)
+          TextButton.icon(
+            onPressed: open,
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: Size(0, MileafLayout.touchTarget(context)),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: MileafIcon(
+              MileafIconName.route,
+              size: MileafIconMetrics.inline,
+              color: colors.accentStrong,
+            ),
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    actionLabel!,
+                    style: type.control.copyWith(color: colors.accentStrong),
+                    semanticsLabel: copy.readRangeLabel(actionLabel),
                   ),
                 ),
-              ),
-        title: title,
-        // CL12：根页主图跟着结论句的指标域（里程 = journey）；参照系列
-        // 仍走中性 reference，不计入色相数（CL07）。
-        hue: MileafDataDomain.journey.hue,
-        unit: 'km',
-        times: times,
-        series: [
-          ChartSeries(
-            label: '本期',
-            values: values,
-            style: ChartSeriesStyle.bars,
-          ),
-          if (comparable)
-            ChartSeries(
-              label: _compareName == _referenceRange()
-                  ? _compareName
-                  : '$_compareName ${_referenceRange()}',
-              values: referenceBuckets,
-              style: ChartSeriesStyle.reference,
+                MileafIcon(
+                  MileafIconName.chevron,
+                  size: MileafIconMetrics.inline,
+                  color: colors.accentStrong,
+                ),
+              ],
             ),
-        ],
-        semanticsLabel: '$title图表',
-        showYAxis: true,
-        height: MileafSpace.chartHeight,
-        // §6 退让阶梯第 3 步：根页焦点卡改用紧凑读数行，为专题首行腾出高度。
-        compactReadout: true,
-        tickLabel: tick,
-        // R29/CP04：读数句由图表语法生成（日期 → 数值 → 参照与差值一句，
-        // 仍是唯一朗读来源）；本页只注入 DF1 的日期读法。
-        readoutDate: bucketLabel,
-        plotKey: const ValueKey('statistics-insights-chart'),
-        selectedIndex: selected,
-        onSelected: (index) => setState(() {
-          point = index;
-          pointAt = index < times.length ? times[index] : null;
-          pointTouched = true;
-        }),
-      ),
+          ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: MileafLayout.touchTarget(context),
+          ),
+          child: header,
+        ),
+        Semantics(
+          label: comparable ? '$title，本期与参照' : title,
+          child: TimeSeriesChart(
+            key: const ValueKey('statistics-insights-chart-frame'),
+            showHeading: false,
+            title: title,
+            // CL12：根页主图跟着结论句的指标域（里程 = journey）；参照系列
+            // 仍走中性 reference，不计入色相数（CL07）。
+            hue: MileafDataDomain.journey.hue,
+            unit: 'km',
+            times: times,
+            series: [
+              ChartSeries(
+                label: '本期',
+                values: values,
+                style: ChartSeriesStyle.bars,
+              ),
+              if (comparable)
+                ChartSeries(
+                  label: _compareName == _referenceRange()
+                      ? _compareName
+                      : '$_compareName ${_referenceRange()}',
+                  values: referenceBuckets,
+                  style: ChartSeriesStyle.reference,
+                ),
+            ],
+            semanticsLabel: '$title图表',
+            showYAxis: true,
+            height: MileafLayout.rootChartHeight(context),
+            // §6 退让阶梯第 3 步：根页焦点卡改用紧凑读数行，为专题首行腾出高度。
+            compactReadout: true,
+            tickLabel: tick,
+            // R29/CP04：读数句由图表语法生成（日期 → 数值 → 参照与差值一句，
+            // 仍是唯一朗读来源）；本页只注入 DF1 的日期读法。
+            readoutDate: bucketLabel,
+            plotKey: const ValueKey('statistics-insights-chart'),
+            selectedIndex: selected,
+            onSelected: (index) => setState(() {
+              point = index;
+              pointAt = index < times.length ? times[index] : null;
+              pointTouched = true;
+            }),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1242,30 +1281,27 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   int _selectedPoint(List<DateTime> times) =>
       bucketIndexAt(times, pointAt) ?? point.clamp(0, times.length - 1);
 
-  /// 专题卡片的 metricSm 值：数值 + 单位永不拆行（R21.5），不引入 LayoutBuilder。
-  ///
-  Widget _topicValue(String value, String? unit, Color secondary) {
+  // 同行等高依赖固有尺寸测量，用富文本保留读数与单位的共同基线。
+  Widget _topicValue(String value, String? unit, MileafHue hue) {
     final colors = context.colors;
     final type = context.type;
     return Text.rich(
       TextSpan(
         text: value,
-        style: type.metricSm.copyWith(color: colors.text),
+        style: type.metricMd.copyWith(
+          color: value == '—' ? colors.textMuted : hue.strong(colors),
+        ),
         children: [
           if (unit != null)
             TextSpan(
-              text: ' $unit',
-              style: type.subheadline.copyWith(color: secondary),
+              text: unit == 'kWh' ? '\u00A0$unit' : ' $unit',
+              style: type.footnote.copyWith(color: colors.textMuted),
             ),
         ],
       ),
-      maxLines: 1,
     );
   }
 
-  /// P06 专题卡片：入口图标 + 名称（headline）+ 一个 metricSm 值 + 一句脚注。
-  ///
-  /// 有单一数据域的入口用浅色面标记身份，读数、单位和说明用中性前景。
   Widget _chapter(
     String title,
     MileafIconName icon,
@@ -1273,80 +1309,92 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
     String? unit,
     String note,
     VoidCallback onTap, {
-    MileafHue? hue,
+    required MileafHue hue,
     PeriodRange? dates,
+    String? amount,
   }) {
     final colors = context.colors;
     final type = context.type;
     final secondary = colors.textSecondary;
     return MileafModuleCard(
-      hue: hue,
-      padding: const EdgeInsets.all(MileafSpace.s8),
+      padding: EdgeInsets.zero,
       child: InkWell(
         key: ValueKey('statistics-topic-$title'),
         onTap: onTap,
-        borderRadius: BorderRadius.circular(MileafRadius.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                MileafIcon(
-                  icon,
-                  size: MileafIconMetrics.nav,
-                  color: hue?.strong(colors) ?? colors.accentStrong,
-                ),
-                const SizedBox(width: MileafSpace.s8),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: type.headline.copyWith(color: colors.text),
+        borderRadius: MileafRadius.cardAll,
+        child: Padding(
+          padding: const EdgeInsets.all(MileafSpace.s12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Prism §5.6/S05.7：分类入口 = 32 图标底座 + 名称 + 行尾箭头。
+              Row(
+                children: [
+                  MileafIconBadge(icon, hue: hue),
+                  const SizedBox(width: MileafSpace.s12),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: type.headline.copyWith(color: colors.text),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: MileafSpace.s4),
-            // 页面级等价数值：MileafNumber 内部用 LayoutBuilder，无法参与
-            // IntrinsicHeight 的固有尺寸测量（D-AP07-06）。这里用同一对角色
-            // （metricSm 数值 + subheadline 单位）直接排版，视觉与两列网格的
-            // metricSm 数值一致，同时让同一行两张卡可以拉伸到等高。
-            _topicValue(value, unit, secondary),
-            const SizedBox(height: MileafSpace.s4),
-            if (dates != null)
-              Text(
-                dates.text,
-                semanticsLabel: dates.reading,
-                style: type.footnote.copyWith(color: secondary),
+                  const SizedBox(width: MileafSpace.s4),
+                  MileafIcon(
+                    MileafIconName.chevron,
+                    size: MileafIconMetrics.inline,
+                    color: colors.textMuted,
+                  ),
+                ],
               ),
-            Text(note, style: type.footnote.copyWith(color: secondary)),
-          ],
+              const SizedBox(height: MileafSpace.s8),
+              _topicValue(value, unit, hue),
+              const SizedBox(height: MileafSpace.s4),
+              if (dates != null)
+                Text(
+                  dates.text,
+                  semanticsLabel: dates.reading,
+                  style: type.footnote.copyWith(color: secondary),
+                ),
+              if (amount != null)
+                Wrap(
+                  spacing: MileafSpace.s4,
+                  children: [
+                    Text(
+                      terms.recordedCost,
+                      style: type.footnote.copyWith(color: secondary),
+                    ),
+                    Text(
+                      amount,
+                      style: type.footnote.copyWith(color: secondary),
+                    ),
+                  ],
+                ),
+              Text(note, style: type.footnote.copyWith(color: secondary)),
+            ],
+          ),
         ),
       ),
     );
   }
 
   /// 2×2 专题入口使用共用内容色阶。
-  Widget _questionTiles(insights.DrivingStats enhanced) {
+  Widget _questionTiles(
+    insights.DrivingStats enhanced,
+    num? prior,
+    String? reason,
+  ) {
     final active = enhanced.buckets.where((b) => b.distanceKm > 0).length;
     final minutes = enhanced.totals.drivingCoverage.durationKnownMin;
     final net = enhanced.totals.netConsumptionPaired.valueWhKm;
-    final prior = reference == null
-        ? null
-        : insights.DrivingStats.fromJson(reference!)
-              .totals
-              .netConsumptionPaired
-              .valueWhKm;
-    final comparable =
-        current != null &&
-        reference != null &&
-        canCompare(current!, reference!, workspace.calendar!, selection.period);
     final totals = charging?.body['totals'] as Map?;
     final chargeDates = charging?.window.range(
       workspace.calendar!,
       workspace.session.now(),
     );
     final cost = chargingError == null ? (totals?['cost'] as num?) : null;
-    final energy = totals?['energy_added_kwh'] as num?;
+    final energy = chargingError == null
+        ? (totals?['energy_added_kwh'] as num?)
+        : null;
     final known = totals?['cost_known_sessions'];
     final sessions = totals?['sessions'];
     final currencyNote = widget.currency.amountNote;
@@ -1361,8 +1409,8 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
             ? '驾驶时长缺失'
             : '驾驶 ${copy.duration(Duration(minutes: minutes.round()))}',
         () => selectTopic('usage'),
-        // CL01：节奏卡的两个读数都是天数与时长，属 dwell 域。
-        hue: MileafDataDomain.dwell.hue,
+        // Prism §5.2：用车节奏＝柔和紫（Rhythm），与「长期」的中性灰蓝区分。
+        hue: MileafHue.plum,
       ),
       _chapter(
         '能耗',
@@ -1370,7 +1418,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         MileafIconName.leaf,
         net == null ? '—' : _whKm(net),
         net == null ? null : 'Wh/km',
-        '有效行程估算\n${_netDeltaNote(net, prior, comparable)}',
+        '有效行程估算\n${_netDeltaNote(net, prior, reason)}',
         () => selectTopic('energy'),
         // CL01：Wh/km 属 efficiency 域；缺失值由 _topicValue 保中性。
         hue: MileafDataDomain.efficiency.hue,
@@ -1378,19 +1426,18 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       _chapter(
         '补能',
         MileafIconName.bolt,
-        widget.currency.amountValue(cost),
-        null,
+        energy == null ? '—' : grouped(energy, decimals: 1),
+        energy == null ? null : 'kWh',
         chargingError ??
             (energy == null
-                ? '充电统计读取失败'
-                : '${sessions ?? '—'} 次中 ${known ?? '—'} 次有费用，对应充入 '
-                      // R22：单位不单独成行，数字与单位之间用不换行空格。
-                      '${grouped(energy, decimals: 1)}\u00A0kWh'
+                ? _chargingReadFailed
+                : '${sessions ?? '—'} 次中 ${known ?? '—'} 次有费用'
                       '${currencyNote == null ? '' : '，$currencyNote'}'),
         () => selectTopic('charging'),
         dates: chargeDates?.text == _currentRange() ? null : chargeDates,
-        // CL01：这一格的身份是补能（energy）；读数可能是未知币种的款额，
-        // 按 CL08 保持中性，不在同一格里再挂 cost 色相。
+        amount: chargingError == null
+            ? widget.currency.amountValue(cost)
+            : null,
         hue: MileafDataDomain.energy.hue,
       ),
       _chapter(
@@ -1401,6 +1448,8 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
         null,
         '查看专题',
         () => selectTopic('long'),
+        // Prism §5.2：长期观察＝中性灰蓝（Neutral），不抢业务语义色。
+        hue: MileafHue.mutedPlum,
       ),
     ];
     final inset = MileafLayout.pageInset(context);
@@ -1417,17 +1466,7 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
       ),
     );
     return Padding(
-      // R24：结论卡（含图表 X 轴标签）与专题网格之间留明确分区距，避免
-      // 轴标签读成压在专题卡顶缘上。用户裁定只要 ≥12；360 宽取 12，≥390 取 20
-      // ——360×800 的首屏预算（专题第一行两张卡完整可见）不放宽。
-      padding: EdgeInsets.fromLTRB(
-        inset,
-        MediaQuery.sizeOf(context).width >= MileafBreakpoints.wide
-            ? MileafSpace.s20
-            : MileafSpace.s12,
-        inset,
-        0,
-      ),
+      padding: EdgeInsets.fromLTRB(inset, MileafSpace.s12, inset, 0),
       child: MileafLayout.largeText(context)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1450,11 +1489,11 @@ class _StatisticsInsightsPageState extends State<StatisticsInsightsPage>
   }
 
   /// CP02/CP03：能耗专题卡的比较句与结论卡同词（比上月同期低/高 …）。
-  String _netDeltaNote(num? value, num? prior, bool comparable) {
-    if (!comparable || value == null || prior == null) {
-      return '统计方式不同，暂不比较';
+  String _netDeltaNote(num? value, num? prior, String? reason) {
+    if (reason != null || value == null || prior == null) {
+      return reason ?? _missingComparison;
     }
-    if (prior == 0) return '上月同期为 0，无法比较';
+    if (prior == 0) return '$_compareName为 0，无法比较';
     final delta = value - prior;
     final name = _compareName;
     if (delta.abs() < .5) return '与$name持平';
@@ -1606,21 +1645,26 @@ class _AllMetricsPage extends StatelessWidget {
                     '节奏',
                     '驾驶时间、单程与星期分布',
                     MileafIconName.clock,
-                    MileafDataDomain.dwell,
+                    MileafHue.plum,
                   ),
                   'energy': (
                     '能耗',
                     '温度与距离条件',
                     MileafIconName.leaf,
-                    MileafDataDomain.efficiency,
+                    MileafHue.teal,
                   ),
                   'charging': (
                     '补能',
                     '费用、均价与 AC/DC',
                     MileafIconName.bolt,
-                    MileafDataDomain.energy,
+                    MileafHue.mint,
                   ),
-                  'long': ('长期', '额定续航与停放观察', MileafIconName.battery, null),
+                  'long': (
+                    '长期',
+                    '额定续航与停放观察',
+                    MileafIconName.battery,
+                    MileafHue.mutedPlum,
+                  ),
                   // 文案长度：14 字落在 360 宽的单行预算（228）内；原 16 字会断出
                   // 孤字「细」。这是排版取舍而非条款要求（R30.1 允许限定占两行），
                   // 改写经用户 2026-11-20 授权。代价是丢掉「明细」——目的地页的
@@ -1637,7 +1681,7 @@ class _AllMetricsPage extends StatelessWidget {
                     meta: entry.value.$2,
                     // CL12/D4：索引行与根页章节卡同一套身份图标与色相。
                     leading: entry.value.$3,
-                    hue: entry.value.$4?.hue,
+                    hue: entry.value.$4,
                     trailing: MileafIcon(
                       MileafIconName.chevron,
                       size: MileafIconMetrics.inline,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mileaf/src/design/components/icon_button.dart';
 import 'package:mileaf/src/design/theme.dart';
 import 'package:mileaf/src/map/amap_ios_platform.dart';
 import 'package:mileaf/src/map/amap_scene_wire.dart';
@@ -241,6 +242,43 @@ void main() {
       ),
     );
     expect(fake.scene!.selected!.lat, 31.232);
+  });
+
+  testWidgets('V11 地图浮控为中性实底，无玻璃，归属与四枚圆钮保留', (tester) async {
+    final fake = FakeMapPlatform();
+    final consent = MapConsentController();
+    await consent.grant('高德地图');
+    await tester.pumpWidget(
+      _app(
+        MapPanel(
+          scene: _scene(),
+          consent: consent,
+          platform: fake,
+          height: 320,
+          showControls: true,
+          onExpand: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    fake.completeLoad('GS(test)');
+    await tester.pumpAndSettle();
+
+    final panel = find.byType(MapPanel);
+    expect(find.textContaining('GS(test)'), findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+      findsNothing,
+    );
+    final buttons = find.descendant(
+      of: panel,
+      matching: find.byType(MileafIconButton),
+    );
+    expect(buttons, findsNWidgets(4));
+    expect(find.byTooltip('查看完整地图'), findsOneWidget);
+    expect(find.byTooltip('适配轨迹'), findsOneWidget);
+    expect(find.byTooltip('放大地图'), findsOneWidget);
+    expect(find.byTooltip('缩小地图'), findsOneWidget);
   });
 
   testWidgets('地图失败保留路线速写并可重试', (tester) async {

@@ -6,7 +6,6 @@ import '../motion.dart';
 import '../semantic.dart';
 import '../tokens.dart';
 import '../typography.dart';
-import 'glass_surface.dart';
 
 /// R27/R28 控件几何：分段、按钮、图标圆钮、小胶囊、菜单与浮动弹层的固定尺寸。
 ///
@@ -14,17 +13,18 @@ import 'glass_surface.dart';
 abstract final class MileafControlMetrics {
   const MileafControlMetrics._();
 
-  /// R24/R27：分段轨道视觉高 40、选中底 36（轨道上下各留 2）。
-  static const segmentTrackHeight = 40.0;
-  static const segmentSelectedHeight = 36.0;
+  /// Prism S08.2：分段轨道视觉高 40、内部边距 3，选中片 34。
+  static const segmentTrackHeight = MileafSpace.segmentHeight;
+  static const segmentSelectedHeight =
+      MileafSpace.segmentHeight - 2 * MileafSpace.segmentInset;
 
-  /// R24/R27：主次按钮 50、小胶囊（下拉）32、标签 24。
-  static const buttonHeight = 50.0;
+  /// R24/R27：主次按钮 48、小胶囊（下拉）32、标签 22。
+  static const buttonHeight = MileafSpace.primaryButtonHeight;
   static const smallCapsuleHeight = 32.0;
-  static const tagHeight = 24.0;
+  static const tagHeight = 22.0;
 
-  /// R24/R27：图标按钮视觉 36、图标 20（命中用平台触控尺寸）。
-  static const iconVisual = 36.0;
+  /// Prism S08.4：圆形图标按钮视觉 40（刷新等）、图标 20，命中用平台触控尺寸。
+  static const iconVisual = MileafSpace.refreshSize;
 
   /// R28：菜单半径 14、行高 44；浮动弹层左右下各留 8。
   static const menuRadius = 14.0;
@@ -43,21 +43,39 @@ abstract final class MileafControlMetrics {
   /// （CL14 第三条：同一动作可省略图标，不得换一个图标）。
   static List<Widget> iconLeading(MileafIconName? icon, Color color) => [
     if (icon != null) ...[
-      MileafIcon(icon, size: MileafIconMetrics.inline, color: color),
+      MileafIcon(
+        icon,
+        stroke: MileafIconMetrics.controlStroke,
+        size: MileafIconMetrics.inline,
+        color: color,
+      ),
       const SizedBox(width: buttonIconGap),
     ],
   ];
 
-  /// R27：选中底阴影仅浅色（y1 / blur3 / 黑 12%），深色无阴影。
-  static List<BoxShadow> selectionShadow(MileafColors colors) => colors.isDark
-      ? const []
-      : const [
-          BoxShadow(
-            color: Color(0x1F000000),
-            offset: Offset(0, 1),
-            blurRadius: 3,
-          ),
-        ];
+  static List<BoxShadow> selectionShadow(MileafColors colors) =>
+      colors.isDark ? const [] : MileafElevation.segment;
+}
+
+/// 只缩放视觉层，外部命中区仍由控件保持。
+class MileafPressScale extends StatelessWidget {
+  const MileafPressScale({
+    super.key,
+    required this.pressed,
+    required this.child,
+  });
+  final bool pressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: pressed && !MileafLayout.reduceMotion(context)
+        ? MileafMotion.pressScale
+        : 1,
+    duration: MileafLayout.motion(context, MileafDurations.press),
+    curve: MileafCurves.press,
+    child: child,
+  );
 }
 
 /// §4 M01：按压覆盖层即时出现，松手 120ms easeOut 消退（无涟漪）。
@@ -151,9 +169,9 @@ abstract final class MileafActionIcon {
 
 enum MileafButtonKind { primary, secondary, ghost }
 
-/// R27 按钮：主按钮 50 高胶囊（primaryAction 填充、headline 文字）；次按钮 50 高
-/// 胶囊（accentSoft 填充、accentStrong control 文字）；文字按钮 accentStrong
-/// body 400。处理中保留文字并在尾部加平台活动指示器，宽度不跳。
+/// R27 按钮：主按钮 48 高胶囊（primaryAction 填充、headline 文字）；次按钮 48 高
+/// 胶囊（surface 填充、accentStrong control 文字）；文字按钮 accentStrong
+/// control 500。处理中保留文字并在尾部加平台活动指示器，宽度不跳。
 class MileafButton extends StatefulWidget {
   const MileafButton({
     super.key,
@@ -204,13 +222,13 @@ class _MileafButtonState extends State<MileafButton> {
         null,
       ),
       MileafButtonKind.secondary => (
-        colors.accentSoft,
+        colors.surface,
         !(enabled || loading)
             ? colors.textFaint
             : errorText
             ? colors.error
             : colors.accentStrong,
-        null,
+        colors.lineStrong,
       ),
       MileafButtonKind.ghost => (
         Colors.transparent,
@@ -222,21 +240,17 @@ class _MileafButtonState extends State<MileafButton> {
         null,
       ),
     };
-    // §7.2 / M01：有填色的按钮使用中性覆盖层，文字按钮使用品牌叠色。
-    final highlight = kind == MileafButtonKind.ghost
-        ? colors.accentSoft
-        : colors.pressOverlay;
+    final highlight = colors.pressOverlay;
     final textStyle = switch (kind) {
-      // R27：主按钮文字 headline；次按钮 control；文字按钮 body 400。
       MileafButtonKind.primary => type.headline,
-      MileafButtonKind.secondary => type.control,
-      MileafButtonKind.ghost => type.body,
+      _ => type.control,
     }.copyWith(color: foreground);
     final child = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        if (!loading) const SizedBox(width: MileafSpace.s12),
         // CL14：图标在左、间距 s8，间距只来自 buttonIconGap。
         ...MileafControlMetrics.iconLeading(icon, foreground),
         Flexible(
@@ -248,22 +262,23 @@ class _MileafButtonState extends State<MileafButton> {
             textAlign: TextAlign.center,
           ),
         ),
-        // R27：处理中在尾部加平台活动指示器，且宽度不跳——尾部位始终占位。
-        const SizedBox(width: MileafSpace.s8),
-        SizedBox(
-          width: MileafSpace.s16,
-          height: MileafSpace.s16,
-          child: loading
-              ? CircularProgressIndicator(strokeWidth: 1.5, color: foreground)
-              : null,
-        ),
+        // 常态把 24 的加载占位均分到两侧，图文居中，加载时宽度不变。
+        if (loading) ...[
+          const SizedBox(width: MileafSpace.s8),
+          SizedBox.square(
+            dimension: MileafSpace.s16,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.5,
+              color: foreground,
+            ),
+          ),
+        ] else
+          const SizedBox(width: MileafSpace.s12),
       ],
     );
     final radius = BorderRadius.circular(MileafRadius.full);
-    final secondary = kind == MileafButtonKind.secondary;
     final button = Material(
-      color: secondary ? Colors.transparent : background,
-      borderRadius: radius,
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: enabled ? onPressed : null,
         onHighlightChanged: enabled
@@ -272,36 +287,44 @@ class _MileafButtonState extends State<MileafButton> {
         borderRadius: radius,
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,
-        child: Container(
-          constraints: BoxConstraints(
-            minHeight: kind == MileafButtonKind.ghost
-                ? MileafLayout.touchTarget(context)
-                : MileafControlMetrics.buttonHeight,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s16),
-          decoration: BoxDecoration(
+        child: MileafPressScale(
+          pressed: _pressed,
+          child: Material(
+            animationDuration: Duration.zero,
+            color: background,
             borderRadius: radius,
-            border: Border.all(
-              color: _focused
-                  ? kind == MileafButtonKind.primary
-                        ? colors.onPrimaryAction
-                        : colors.focusRing
-                  : border ?? Colors.transparent,
-              width: _focused ? 2 : 1,
-            ),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              child,
-              Positioned.fill(
-                child: MileafPressOverlay(
-                  visible: _pressed,
-                  color: highlight,
-                  borderRadius: radius,
+            child: Container(
+              constraints: BoxConstraints(
+                minHeight: kind == MileafButtonKind.ghost
+                    ? MileafLayout.touchTarget(context)
+                    : MileafControlMetrics.buttonHeight,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s16),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(
+                  color: _focused
+                      ? kind == MileafButtonKind.primary
+                            ? colors.onPrimaryAction
+                            : colors.focusRing
+                      : border ?? Colors.transparent,
+                  width: _focused ? 2 : 1,
                 ),
               ),
-            ],
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: MileafPressOverlay(
+                      visible: _pressed,
+                      color: highlight,
+                      borderRadius: radius,
+                    ),
+                  ),
+                  child,
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -311,22 +334,9 @@ class _MileafButtonState extends State<MileafButton> {
       enabled: enabled,
       label: label,
       value: loading ? '正在处理' : null,
-      child: AnimatedScale(
-        scale: _pressed && !MileafLayout.reduceMotion(context)
-            ? MileafMotion.pressScale
-            : 1,
-        duration: MileafLayout.motion(context, MileafDurations.press),
-        curve: MileafCurves.press,
-        child: Focus(
-          onFocusChange: (value) => setState(() => _focused = value),
-          child: secondary
-              ? MileafGlassSurface.tinted(
-                  color: Color.alphaBlend(background, colors.cardSurface()),
-                  borderRadius: radius,
-                  child: button,
-                )
-              : button,
-        ),
+      child: Focus(
+        onFocusChange: (value) => setState(() => _focused = value),
+        child: button,
       ),
     );
   }

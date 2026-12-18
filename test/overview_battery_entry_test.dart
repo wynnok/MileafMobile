@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/icons.dart';
 
 import 'overview_visualization_test.dart'
     show battery, openOverviewVisual, overviewFixture, overviewResponse;
@@ -248,17 +249,34 @@ void main() {
       briefing: true,
       ownerCapabilities: true,
     );
-    final entry = tester.getRect(find.text('电量历史'));
+    final entryText = tester.getRect(find.text('电量历史'));
+    final entryInk = find
+        .ancestor(of: find.text('电量历史'), matching: find.byType(InkWell))
+        .first;
+    final entryTouch = tester.getRect(entryInk);
+    final entryIcon = tester.getRect(
+      find.descendant(of: entryInk, matching: find.byType(MileafIcon)).first,
+    );
     final detail = tester.getRect(find.textContaining('非实时').first);
     expect(
-      entry.top,
+      entryText.top,
       greaterThan(detail.bottom),
       reason: '360 以下入口折到卡片左下，不占续航行',
     );
     expect(
-      entry.left,
+      entryTouch.left,
       moreOrLessEquals(detail.left, epsilon: .5),
-      reason: '入口与卡内文字共用同一左缘，不额外缩进',
+      reason: '入口触区与卡内文字共用同一左缘，不额外缩进',
+    );
+    expect(
+      entryIcon.left,
+      moreOrLessEquals(detail.left + 10, epsilon: .5),
+      reason: 'V04 胶囊内边距 10',
+    );
+    expect(
+      entryText.left,
+      moreOrLessEquals(entryIcon.right + 5, epsilon: .5),
+      reason: '入口文字紧随图标，间距为 5',
     );
   });
 }

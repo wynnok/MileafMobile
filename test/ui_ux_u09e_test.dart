@@ -263,7 +263,17 @@ void main() {
       expect(rect.height, greaterThanOrEqualTo(44), reason: label);
     }
     final prev = stepButton(MileafChartGrammar.previousStep);
-    await tester.scrollUntilVisible(prev.hitTestable(), 100);
+    await tester.scrollUntilVisible(
+      prev.hitTestable(),
+      100,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     await tester.tap(prev);
     await tester.pumpAndSettle();
     expect(find.textContaining('−2.0 个百分点'), findsWidgets);
@@ -396,12 +406,7 @@ void main() {
       );
       await tester.tap(find.text('长期').first);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('展开停放观察').hitTestable(),
-        100,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('展开停放观察').first);
+      await tester.ensureVisible(find.text('停车电量变化'));
       await tester.pumpAndSettle();
       Future<void> save(String camera) async {
         final path = '$output/gallery/$name-$camera.png';

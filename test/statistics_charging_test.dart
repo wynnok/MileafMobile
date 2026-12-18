@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mileaf/src/design/components/components.dart' show StatusChip;
+import 'package:mileaf/src/design/components/components.dart'
+    show MileafCardEmphasis, MileafModuleCard, StatusChip;
+import 'package:mileaf/src/design/semantic.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -46,12 +48,36 @@ void main() {
     expect(find.text('充电费用'), findsOneWidget);
     expect(find.text('已记录费用'), findsOneWidget);
     expect(find.textContaining('8 次中 2 次有费用'), findsOneWidget);
+    final focus = find.byWidgetPredicate(
+      (widget) =>
+          widget is MileafModuleCard &&
+          widget.emphasis == MileafCardEmphasis.focus,
+    );
+    expect(focus, findsOneWidget);
+    final focusCard = tester.widget<MileafModuleCard>(focus);
+    expect(focusCard.solid, isTrue);
+    expect(focusCard.hue, MileafDataDomain.cost.hue);
     await tester.scrollUntilVisible(
       find.textContaining('充入均价 0.4'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.textContaining('充入均价 0.4'), findsOneWidget);
+    final price = find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.textSpan?.toPlainText() ?? '').contains('充入均价 0.4'),
+    );
+    final spans = <TextSpan>[];
+    tester.widget<Text>(price).textSpan?.visitChildren((span) {
+      if (span is TextSpan) spans.add(span);
+      return true;
+    });
+    expect(
+      spans.firstWhere((span) => span.text == '0.4/kWh').style?.color,
+      tester.element(price).colors.text,
+      reason: '焦点卡内的有效均价与正文同用反白前景',
+    );
     await tester.scrollUntilVisible(
       find.text('充电方式'),
       200,
@@ -277,5 +303,41 @@ void main() {
     expect(find.textContaining('费用有记录 0 / 0'), findsNothing);
     expect(find.text('充电方式'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('已知费用全缺时补能结论卡回中性', (tester) async {
+    await openStats(
+      tester,
+      MockClient((request) async {
+        if (request.url.path.endsWith('/stats') &&
+            request.url.queryParameters['kind'] == 'charging') {
+          final body = chargingStatsV2();
+          (body['totals'] as Map<String, dynamic>)
+            ..['cost'] = null
+            ..['cost_known_sessions'] = 0;
+          return jsonResponse(body);
+        }
+        return statisticsChargingResponse(request);
+      }),
+      () => DateTime.utc(2026, 3, 30, 12),
+      () => 'UTC',
+      statisticsInsights: true,
+    );
+    await tester.scrollUntilVisible(
+      find.text('补能').hitTestable(),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('补能'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无已知费用'), findsOneWidget);
+    final card = tester.widget<MileafModuleCard>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MileafModuleCard &&
+            widget.emphasis == MileafCardEmphasis.focus,
+      ),
+    );
+    expect(card.solid, isFalse);
+    expect(card.hue, isNull);
   });
 }

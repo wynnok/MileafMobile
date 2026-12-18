@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/semantic.dart';
 
 import 'overview_test.dart' show background, foreground;
 import 'statistics_test.dart' show openStats, fixture;
@@ -182,12 +183,7 @@ Future<void> openParking(
   );
   await tester.tap(find.text('长期').hitTestable());
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.text('展开停放观察').hitTestable(),
-    100,
-    scrollable: find.byType(Scrollable).last,
-  );
-  await tester.tap(find.text('展开停放观察').hitTestable());
+  await tester.ensureVisible(find.text('停车电量变化'));
   await tester.pumpAndSettle();
 }
 
@@ -248,9 +244,7 @@ void main() {
     expect(find.textContaining('0.0 个百分点'), findsWidgets);
   });
 
-  testWidgets('停放观察经展开入口建立后，统计Tab隐藏不请求，可见后才校验', (tester) async {
-    // P15/U08交接：长期索引不再嵌入专题；先通过「展开停放观察」入口建立
-    // 专题路由，再保留隐藏不请求、重新可见后才校验等业务断言（S03）。
+  testWidgets('停放观察同页显示后，统计Tab隐藏不请求，可见后才校验', (tester) async {
     final reads = <Uri>[];
     await openStats(
       tester,
@@ -258,7 +252,6 @@ void main() {
         if (r.url.path.endsWith('/vehicles')) return fixture('vehicles');
         if (r.url.path.endsWith('/summary')) return fixture('summary');
         if (r.url.path.endsWith('/meta')) {
-          // No insights overview: the long topics live behind the index.
           return http.Response(
             jsonEncode(
               statisticsInsightsMeta(features: {'parking_observations': true}),
@@ -278,16 +271,10 @@ void main() {
     );
     await tester.tap(find.text('长期'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('展开停放观察'));
-    await tester.pumpAndSettle();
-    expect(reads, isNotEmpty, reason: '前置：专题路由确实读过');
-    // 隐藏：关闭专题路由并把统计Tab切走；隐藏页面不取新数据（S03）。
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-    // P15：返回长期索引时统计承载上下文保留（索引两入口仍在）；专题路由
-    // 重建沿 baseCommit 的既有路由结构。
-    expect(find.text('展开长期续航'), findsOneWidget);
-    expect(find.text('展开停放观察'), findsOneWidget);
+    expect(reads, isNotEmpty, reason: '前置：已读取专题数据');
+    // 切走 Tab 时同页两个专题保留，隐藏期间均不得读取。
+    expect(find.text('关于这些数据'), findsOneWidget);
+    expect(find.textContaining('当前站点暂不支持'), findsOneWidget);
     await tester.tap(
       find.descendant(of: find.byType(MileafNavBar), matching: find.text('行程')),
     );
@@ -300,8 +287,6 @@ void main() {
     await tester.tap(
       find.descendant(of: find.byType(MileafNavBar), matching: find.text('统计')),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('展开停放观察'));
     await tester.pumpAndSettle();
     background(tester);
     foreground(tester);
@@ -325,7 +310,13 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('加载更多停车记录').hitTestable(),
       100,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .last,
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -345,11 +336,19 @@ void main() {
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(requests.length, beforeRetry + 1);
-    expect(find.text('停放观察'), findsOneWidget);
+    expect(find.byTooltip('刷新停放观察'), findsOneWidget);
   });
   testWidgets('停车服务端汇总与冻结分页证据独立显示', (tester) async {
     final requests = <Uri>[];
     await openParking(tester, requests);
+    final focus = find.byWidgetPredicate(
+      (widget) =>
+          widget is MileafModuleCard &&
+          widget.emphasis == MileafCardEmphasis.focus,
+    );
+    expect(focus, findsOneWidget);
+    expect(tester.widget<MileafModuleCard>(focus).solid, isTrue);
+    expect(tester.widget<MileafModuleCard>(focus).hue, MileafHue.mutedPlum);
     // R25/P11：主图卡为「每段停车」；限定语 CP08 改写。
     expect(find.textContaining('每段停车'), findsWidgets);
     expect(find.textContaining('不预测未来'), findsOneWidget);
@@ -396,5 +395,14 @@ void main() {
   testWidgets('无有效窗口不展示零损耗', (tester) async {
     await openParking(tester, <Uri>[], empty: true);
     expect(find.textContaining('— 个百分点'), findsWidgets);
+    final focus = tester.widget<MileafModuleCard>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MileafModuleCard &&
+            widget.emphasis == MileafCardEmphasis.focus,
+      ),
+    );
+    expect(focus.solid, isFalse);
+    expect(focus.hue, isNull);
   });
 }

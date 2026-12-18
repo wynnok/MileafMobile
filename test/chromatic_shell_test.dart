@@ -28,25 +28,66 @@ import 'support/test_trust_store.dart';
 /// 取色、尺寸、按钮图标在左且复述词义）、CL20（间距档位）。
 void main() {
   group('工作区 / 车辆（CL12/CL13/CL14）', () {
-    testWidgets('车辆弹层：车行 leading car，刷新车辆列表配 refresh', (tester) async {
+    testWidgets('车辆弹层：车行 car 底座、当前车 accentSoft 面，刷新配 refresh', (tester) async {
       await pumpShell(tester);
       await tester.tap(find.text('行笺测试车'));
       await tester.pumpAndSettle();
       expect(find.text('选择车辆'), findsOneWidget);
-      final rows = tester
-          .widgetList<MileafGroupRow>(
+      final sheet = find.byType(MileafSheetFrame);
+      // P11/S15.6：车辆行改为 72 高 + 32 圆角图标底座，不再是 MileafGroupRow。
+      expect(
+        find.descendant(of: sheet, matching: find.byType(MileafGroupRow)),
+        findsNothing,
+      );
+      final badges = tester
+          .widgetList<MileafIconBadge>(
+            find.descendant(of: sheet, matching: find.byType(MileafIconBadge)),
+          )
+          .toList();
+      expect(badges.length, 2);
+      for (final badge in badges) {
+        expect(badge.icon, MileafIconName.car, reason: '车行身份图标 car');
+        // 车辆是中性身份：统一 mutedPlum 底座，不借用业务域色相。
+        expect(badge.hue, MileafHue.mutedPlum, reason: 'CL03：车辆中性底座');
+      }
+      // S15.6：行面由行自身 Material 承载，按语义面色反查（ancestor 顺序不保证）。
+      Finder rowFace(Finder title, Color color) => find.ancestor(
+        of: title,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.color == color,
+        ),
+      );
+      final selectedFace = rowFace(
+        find.text('行笺测试车'),
+        const MileafColors.light().accentSoft,
+      );
+      // 第二辆无名称：行标题即「型号，尾号」（区分信息不再重复第二行）。
+      final plainFace = rowFace(
+        find.textContaining('尾号 0002'),
+        const MileafColors.light().surface,
+      );
+      expect(selectedFace, findsOneWidget, reason: '当前车辆整行用 accentSoft 面');
+      expect(plainFace, findsOneWidget, reason: '非当前车辆是普通 surface 行');
+      for (final face in [selectedFace, plainFace]) {
+        expect(
+          tester.getSize(face).height,
+          greaterThanOrEqualTo(MileafSpace.rowMin),
+          reason: 'S15.6：设置类行高 ≥ 72（含上下 s12）',
+        );
+      }
+      final checks = tester
+          .widgetList<MileafIcon>(
             find.descendant(
-              of: find.byType(MileafSheetFrame),
-              matching: find.byType(MileafGroupRow),
+              of: sheet,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is MileafIcon && widget.name == MileafIconName.check,
+              ),
             ),
           )
           .toList();
-      expect(rows.length, 2);
-      for (final row in rows) {
-        expect(row.leading, MileafIconName.car, reason: '车行身份图标 car');
-        // 车行仍是中性行：没有数据身份色相。
-        expect(row.hue, isNull, reason: 'CL05：本组不上语义色相');
-      }
+      expect(checks.length, 1, reason: '选中标记只在当前车辆行出现');
+      expect(checks.single.color, const MileafColors.light().accentStrong);
       final refreshFinder = find.widgetWithText(MileafButton, '刷新车辆列表');
       expect(
         tester.widget<MileafButton>(refreshFinder).icon,
@@ -157,8 +198,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('清除已保存的 Key'));
       await tester.pumpAndSettle();
+      final sheet = find.byType(MileafSheetFrame);
+      expect(sheet, findsOneWidget, reason: 'S16.6：确认动作使用共享弹层');
+      final clearButton = find.widgetWithText(MileafButton, '清除 Key');
       final clearIcon = find.descendant(
-        of: find.byType(AlertDialog),
+        of: clearButton,
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is MileafIcon && widget.name == MileafActionIcon.clear,
@@ -167,12 +211,12 @@ void main() {
       expect(clearIcon, findsOneWidget, reason: '清除配 close');
       expect(
         tester.widget<MileafIcon>(clearIcon).color,
-        const MileafColors.light().accentStrong,
-        reason: 'CL12：动作图标取该控件前景色',
+        const MileafColors.light().error,
+        reason: 'V11：危险操作使用 error，图标沿用按钮前景色',
       );
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(MileafSheetFrame), findsNothing);
     });
 
     testWidgets('读取失败：重试行 leading refresh，标题与状态句同一起始线', (tester) async {
@@ -234,7 +278,17 @@ void main() {
     test('本组四页不引入数据身份色相与裸色值', () {
       for (final path in held) {
         final source = File(path).readAsStringSync();
-        expect(source.contains('MileafHue'), isFalse, reason: '$path 用色相');
+        // P11/Prism S15.6：设置类行允许 32 圆角图标底座，但车辆/连接这些中性对象
+        // 只能用 mutedPlum 中性相；业务域色相（journey/mint/coral/plum/teal/sky）仍禁止。
+        for (final match in RegExp(
+          r'MileafHue\.([A-Za-z0-9]+)',
+        ).allMatches(source)) {
+          expect(
+            match.group(1),
+            'mutedPlum',
+            reason: '$path 用了业务域色相 ${match.group(0)}',
+          );
+        }
         expect(
           source.contains('MileafDataDomain'),
           isFalse,
@@ -261,6 +315,9 @@ void main() {
         'section',
         'cardPad',
         'cardInset',
+        // S15.6：行高 72 与图标底座 32 是 MileafSpace 里的尺寸档位，不是裸值。
+        'rowMin',
+        'iconBase',
       };
       for (final path in held) {
         final source = File(path).readAsStringSync();

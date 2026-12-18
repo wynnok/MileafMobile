@@ -117,12 +117,21 @@ void main() {
     await tester.pumpAndSettle();
     // P05：过程卡只有 功率 / 电量 两个指标（横轴固定为时间），旧的
     // 「按电量」横轴视图已并入电量指标；这里验证大字下切到电量仍完整。
-    await tester.scrollUntilVisible(find.text('电量').hitTestable(), 160);
+    final vertical = find.byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+    await tester.scrollUntilVisible(
+      find.text('电量').hitTestable(),
+      160,
+      scrollable: vertical,
+    );
     await tester.tap(find.text('电量').hitTestable());
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const Key('charging-time-chart')),
       160,
+      scrollable: vertical,
     );
     expect(tester.takeException(), isNull);
     if (output.isNotEmpty) {

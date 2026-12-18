@@ -222,20 +222,9 @@ class _FirmwareHistoryPageState extends State<FirmwareHistoryPage>
     final type = context.type;
     final calendar = widget.workspace.calendar;
     final content = <Widget>[
-      SectionHeader(
-        title: copy.pageTitle,
-        action: MileafIconButton(
-          icon: MileafIconName.refresh,
-          tooltip: copy.refreshTooltip,
-          onPressed: _busy ? null : () => _load(force: true),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: MileafSpace.s4),
-        child: Text(
-          copy.subtitle,
-          style: type.subheadline.copyWith(color: colors.textSecondary),
-        ),
+      Text(
+        copy.subtitle,
+        style: type.footnote.copyWith(color: colors.textSecondary),
       ),
       if (calendar?.fallback ?? true)
         Padding(
@@ -370,7 +359,18 @@ class _FirmwareHistoryPageState extends State<FirmwareHistoryPage>
     ];
     return Scaffold(
       key: const ValueKey('firmware-history-page'),
-      appBar: mileafPageBar(context, title: const Text(copy.pageTitle)),
+      appBar: mileafPageBar(
+        context,
+        title: const Text(copy.pageTitle),
+        actions: [
+          MileafIconButton(
+            icon: MileafIconName.refresh,
+            tooltip: copy.refreshTooltip,
+            fill: MileafIconButtonFill.surface,
+            onPressed: _busy ? null : () => _load(force: true),
+          ),
+        ],
+      ),
       body: MileafContent(
         child: SingleChildScrollView(
           padding: MileafLayout.pagePadding(context, top: MileafSpace.s8),
@@ -386,7 +386,9 @@ class _FirmwareHistoryPageState extends State<FirmwareHistoryPage>
   Widget _recordCard(BuildContext context, dto.FirmwareUpdate update) {
     final colors = context.colors;
     final type = context.type;
-    final hue = MileafDataDomain.energy.hue;
+    // 固件是长期记录，不属于能量域：按 Prism 归入 mutedPlum；升级中的记录
+    // 用 mint 提示「正在进行」，完成后退回中性色，状态一眼可辨。
+    final hue = MileafHue.mutedPlum;
     final ongoing = update.status == 'ongoing';
     final statusText = ongoing ? copy.ongoing : copy.completed;
     final trimmed = update.version?.trim();
@@ -420,21 +422,24 @@ class _FirmwareHistoryPageState extends State<FirmwareHistoryPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Prism S09：徽章 + 版本号（title2）+ 行尾状态胶囊；长版本号
+              // 在 Expanded 里换行，不把胶囊挤出卡面。
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  MileafIconBadge(MileafIconName.settings, hue: hue),
+                  const SizedBox(width: MileafSpace.s12),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          versionText,
-                          style: type.title2.copyWith(color: colors.text),
-                        ),
-                        const SizedBox(height: MileafSpace.s8),
-                        StatusChip(label: statusText, selected: ongoing),
-                      ],
+                    child: Text(
+                      versionText,
+                      style: type.headline.copyWith(color: colors.text),
                     ),
+                  ),
+                  const SizedBox(width: MileafSpace.s8),
+                  StatusChip(
+                    label: statusText,
+                    hue: ongoing ? MileafHue.mint : hue,
+                    compact: true,
                   ),
                 ],
               ),

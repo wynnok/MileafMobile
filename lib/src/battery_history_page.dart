@@ -234,6 +234,15 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
 
   String _dateText(DateTime at) => dates.formatDayTime(_wall(at), _todayWall());
 
+  /// 卡头区间与保留错误文案同源：都用手机墙钟，不在两处各写一套格式。
+  PeriodRange? get _periodRange {
+    final from = _series?.from ?? _from;
+    final to = _series?.to ?? _to;
+    if (from == null || to == null) return null;
+    final text = '${_dateText(from)}${dates.rangeSeparator}${_dateText(to)}';
+    return (text: text, reading: dates.readRangeLabel(text));
+  }
+
   String _valueText(num value) =>
       units.valueUnit(value, _metric.unit, decimals: _metric.decimals);
 
@@ -568,19 +577,12 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
         !series.isEmpty &&
         _timelineStatus != 'unsupported';
     final content = <Widget>[
-      SectionHeader(
-        title: copy.historyTitle,
-        action: MileafIconButton(
-          icon: MileafIconName.refresh,
-          tooltip: copy.refreshTooltip,
-          onPressed: _loading ? null : () => _load(force: true),
-        ),
-      ),
+      _periodRow(context),
       Padding(
-        padding: const EdgeInsets.only(top: MileafSpace.s4),
+        padding: const EdgeInsets.only(top: MileafSpace.s8),
         child: Text(
           copy.subtitle,
-          style: type.subheadline.copyWith(color: colors.textSecondary),
+          style: type.footnote.copyWith(color: colors.textSecondary),
         ),
       ),
       if (_calendar?.fallback ?? true)
@@ -592,10 +594,6 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
           ),
         ),
       if (_loading) const MileafProgressLine(),
-      if (_error != null &&
-          (_data == null || _unsupportedHistory) &&
-          _timelineAvailable)
-        _controls(context, showMetrics: false),
       if (_error != null && (_data == null || _unsupportedHistory))
         Padding(
           padding: const EdgeInsets.only(top: MileafSpace.s12),
@@ -608,24 +606,15 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
             onAction: _retry,
           ),
         )
-      else if (_unsupportedHistory) ...[
-        if (_timelineAvailable)
-          Padding(
-            padding: const EdgeInsets.only(top: MileafSpace.s12),
-            child: _controls(context, showMetrics: false),
-          ),
+      else if (_unsupportedHistory)
         Padding(
           padding: const EdgeInsets.only(top: MileafSpace.s12),
           child: StateView(
             kind: StateViewKind.empty,
             title: messages.unsupportedMessage(copy.historyTitle),
           ),
-        ),
-      ] else if (_data != null) ...[
-        Padding(
-          padding: const EdgeInsets.only(top: MileafSpace.s12),
-          child: _controls(context),
-        ),
+        )
+      else if (_data != null) ...[
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: MileafSpace.s12),
@@ -757,72 +746,97 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
     );
   }
 
-  Widget _controls(BuildContext context, {bool showMetrics = true}) {
-    return MileafModuleCard(
-      hue: MileafDataDomain.energy.hue,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ChipRow(
-            children: [
-              for (final window in BatteryWindow.values)
-                StatusChip(
-                  label: copy.windowLabel(window),
-                  selected: window == _window,
-                  onTap: _loading ? null : () => _changeWindow(window),
-                ),
-            ],
-          ),
-          if (showMetrics) ...[
-            const SizedBox(height: MileafSpace.s12),
-            // 指标组占满可用宽度：四项两列时与期间分段同宽，第二行不贴左。
-            ChipRow(
-              equalWidth: true,
-              children: [
-                for (final metric in BatteryMetric.values)
-                  StatusChip(
-                    label: copy.metricLabel(metric),
-                    selected: metric == _metric,
-                    onTap: () => _changeMetric(metric),
-                  ),
-              ],
-            ),
-          ],
-        ],
+  /// Prism S15.1：窗口选择属于控制面，用期间行（分段轨道 + 行尾刷新圆钮），
+  /// 不再包一张内容卡；加载中只禁用按下，不收起轨道。
+  Widget _periodRow(BuildContext context) {
+    return MileafPeriodRow(
+      trailing: MileafIconButton(
+        icon: MileafIconName.refresh,
+        tooltip: copy.refreshTooltip,
+        fill: MileafIconButtonFill.surface,
+        onPressed: _loading ? null : () => _load(force: true),
       ),
+      children: [
+        for (final window in BatteryWindow.values)
+          StatusChip(
+            label: copy.windowLabel(window),
+            selected: window == _window,
+            onTap: _loading ? null : () => _changeWindow(window),
+          ),
+      ],
     );
   }
 
+  /// 四个系列是控制面（切的是曲线与读数），并排等宽放在焦点卡发丝线之后：
+  /// 读数卡先给出当前值，紧接着就是可切换的系列，不用回页顶找。
+  Widget _metricChips() {
+    return ChipRow(
+      equalWidth: true,
+      children: [
+        for (final metric in BatteryMetric.values)
+          StatusChip(
+            label: copy.metricLabel(metric),
+            selected: metric == _metric,
+            onTap: () => _changeMetric(metric),
+          ),
+      ],
+    );
+  }
+
+  /// Prism S15.1 焦点卡：卡头（电池图标 +「选中读数」+ 本窗口区间）→ 大号
+  /// 读数与口径旁注 → 发丝线 → 四个系列的等宽分段。区间只在这里出现一次。
   Widget _reading(BuildContext context, BatterySeries series) {
-    final colors = context.colors;
-    final type = context.type;
+    final energy = MileafDataDomain.energy.hue;
     final index = _selectedIndex;
     final value = index == null ? null : series.samples[index].value;
     return MileafModuleCard.focused(
-      hue: MileafDataDomain.energy.hue,
+      key: const ValueKey('battery-reading'),
+      hue: value == null ? null : energy,
       padding: const EdgeInsets.all(MileafSpace.cardInset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            copy.selectedReading,
-            style: type.subheadline.copyWith(color: colors.heroMuted),
-          ),
-          const SizedBox(height: MileafSpace.s4),
-          MileafNumber(
-            value: value == null
-                ? null
-                : grouped(value, decimals: _metric.decimals),
-            unit: _metric.unit,
-            scale: MetricValueScale.metricLg,
-            onHero: true,
-          ),
-          const SizedBox(height: MileafSpace.s4),
-          Text(
-            copy.liveNote,
-            style: type.footnote.copyWith(color: colors.heroFaint),
-          ),
-        ],
+      footer: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          MileafSpace.cardInset,
+          0,
+          MileafSpace.cardInset,
+          MileafSpace.cardInset,
+        ),
+        child: _metricChips(),
+      ),
+      child: Builder(
+        builder: (context) {
+          final colors = context.colors;
+          final type = context.type;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MileafPeriodHeader(
+                label: copy.selectedReading,
+                range: _periodRange,
+                leading: MileafIcon(
+                  MileafIconName.battery,
+                  size: MileafIconMetrics.cardIcon,
+                  color: colors.textMuted,
+                ),
+              ),
+              const SizedBox(height: MileafSpace.s12),
+              MileafNumber(
+                value: value == null
+                    ? null
+                    : grouped(value, decimals: _metric.decimals),
+                unit: _metric.unit,
+                scale: MetricValueScale.metricLg,
+                onHero: true,
+              ),
+              const SizedBox(height: MileafSpace.s4),
+              Text(
+                copy.liveNote,
+                style: type.footnote.copyWith(color: colors.heroFaint),
+              ),
+              const SizedBox(height: MileafSpace.s12),
+              Container(height: MileafStroke.painted, color: colors.lineStrong),
+            ],
+          );
+        },
       ),
     );
   }
@@ -844,6 +858,14 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          MileafPeriodHeader(
+            label: copy.historyTitle,
+            leading: MileafIconBadge(
+              MileafIconName.battery,
+              hue: MileafDataDomain.energy.hue,
+            ),
+          ),
+          const SizedBox(height: MileafSpace.s12),
           if (series.truncated)
             Padding(
               padding: const EdgeInsets.only(bottom: MileafSpace.s8),
@@ -895,6 +917,8 @@ class _BatteryHistoryPageState extends State<BatteryHistoryPage>
               tickLabel: _tickLabel,
               activityBands: bands,
               highlightedEventId: _timelineAvailable ? _selectedEventId : null,
+              // Prism S15.1：曲线卡高 160；大字下抬到 240，轴文字不挤。
+              height: MileafLayout.largeText(context) ? 240 : 160,
             ),
           if (series.readablePoints == 1)
             Padding(

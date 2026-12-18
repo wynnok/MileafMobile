@@ -80,31 +80,39 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final paint = tester.widget<CustomPaint>(
+      // Prism §5.6：普通内容卡是不透明 surface + 0.5 描边，不再使用玻璃画布。
+      final surface = tester.widget<DecoratedBox>(
         find
             .descendant(
               of: find.byType(MileafModuleCard),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is CustomPaint &&
-                    widget.painter is LiquidGlassPainter,
-              ),
+              matching: find.byType(DecoratedBox),
             )
             .first,
       );
-      return (paint.painter! as LiquidGlassPainter).fillBottom;
+      return (surface.decoration as BoxDecoration).color!;
     }
 
-    testWidgets('专题入口双主题有可辨身份色并保留文字对比', (tester) async {
+    testWidgets('专题入口双主题为内容卡面，图标底座保留身份色', (tester) async {
       for (final (brightness, colors) in [
         (Brightness.light, light),
         (Brightness.dark, dark),
       ]) {
         final fill = await cardColor(tester, brightness);
-        expect(fill, colors.cardSurface(MileafHue.sky));
+        expect(fill, colors.surface);
         expect(
           contrastRatio(colors.textSecondary, fill),
           greaterThanOrEqualTo(4.5),
+        );
+        final badge = MileafHue.sky.surface(colors);
+        expect(
+          contrastRatio(badge, fill),
+          greaterThanOrEqualTo(1.03),
+          reason: '底座要能从卡面上看出边界',
+        );
+        expect(
+          contrastRatio(MileafHue.sky.strong(colors), badge),
+          greaterThanOrEqualTo(3.0),
+          reason: '底座上的图标仍需图形级对比',
         );
       }
     });
@@ -139,7 +147,7 @@ void main() {
       }
     });
 
-    test('六域焦点正文和操作 ≥ 4.5:1，背板彩度受限', () {
+    test('七域焦点正文和操作 ≥ 4.5:1，柔底彩度受限', () {
       for (final colors in [
         light,
         light.lerp(dark, .49),
@@ -154,7 +162,7 @@ void main() {
             focus.accentStrong,
           ]) {
             expect(
-              contrastRatio(foreground, focus.surface),
+              contrastRatio(over(foreground, focus.surface), focus.surface),
               greaterThanOrEqualTo(4.5),
               reason: '$hue on ${focus.surface}',
             );
@@ -166,7 +174,7 @@ void main() {
             ),
             greaterThanOrEqualTo(4.5),
           );
-          expect(oklch(focus.surface).$2, lessThan(0.12));
+          expect(oklch(hue.surface(colors)).$2, lessThan(0.12));
         }
       }
     });

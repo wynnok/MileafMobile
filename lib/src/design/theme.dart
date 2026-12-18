@@ -47,7 +47,12 @@ ThemeData mileafTheme(Brightness brightness) {
 
   final inputBorder = OutlineInputBorder(
     borderRadius: MileafRadius.mdAll,
-    borderSide: BorderSide(color: colors.controlBorder),
+    // Prism S05.8：控件描边 0.5pt（2x 屏 1 物理像素），描边色仍取对比度
+    // 达标（≥3:1）的 controlBorder —— 1pt 的深灰边框在浅色卡面上过重。
+    borderSide: BorderSide(
+      color: colors.controlBorder,
+      width: MileafStroke.painted,
+    ),
   );
   return ThemeData(
     useMaterial3: true,
@@ -142,12 +147,25 @@ ThemeData mileafTheme(Brightness brightness) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.nav,
-      indicatorColor: colors.accentSoft,
+      indicatorColor: colors.isDark
+          ? MileafPalette.navIndicatorDark
+          : MileafPalette.navIndicatorLight,
       elevation: 0,
       height: MileafSpace.navHeight,
-      labelTextStyle: WidgetStatePropertyAll(type.navLabel),
+      labelTextStyle: WidgetStatePropertyAll(
+        type.navLabel.copyWith(
+          color: colors.isDark
+              ? MileafPalette.navCaptionDark
+              : MileafPalette.navCaptionLight,
+        ),
+      ),
       iconTheme: WidgetStatePropertyAll(
-        IconThemeData(color: colors.textFaint, size: MileafIconMetrics.nav),
+        IconThemeData(
+          color: colors.isDark
+              ? MileafPalette.navIconDark
+              : MileafPalette.navIconLight,
+          size: MileafIconMetrics.nav,
+        ),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
@@ -206,7 +224,7 @@ ThemeData mileafTheme(Brightness brightness) {
             : Colors.transparent,
       ),
       checkColor: WidgetStatePropertyAll(colors.textOnAccent),
-      side: BorderSide(color: colors.lineStrong),
+      side: BorderSide(color: colors.controlBorder),
       shape: const RoundedRectangleBorder(borderRadius: MileafRadius.xsAll),
     ),
     radioTheme: RadioThemeData(
@@ -217,19 +235,32 @@ ThemeData mileafTheme(Brightness brightness) {
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(
-        foregroundColor: colors.accentStrong,
-        textStyle: type.control.copyWith(
-          fontSize: MileafType.bodySize,
-          letterSpacing: 0,
-        ),
-        minimumSize: const Size(
-          MileafSpace.touchAndroid,
-          MileafSpace.touchAndroid,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s12),
-        shape: const RoundedRectangleBorder(borderRadius: MileafRadius.smAll),
-      ),
+      style:
+          TextButton.styleFrom(
+            foregroundColor: colors.accentStrong,
+            textStyle: type.control.copyWith(
+              fontSize: MileafType.bodySize,
+              letterSpacing: 0,
+            ),
+            minimumSize: const Size(
+              MileafSpace.touchAndroid,
+              MileafSpace.touchAndroid,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s12),
+            shape: const RoundedRectangleBorder(
+              borderRadius: MileafRadius.smAll,
+            ),
+          ).copyWith(
+            // 状态条已经叠了提示色，默认 10% 动作层会让重试文字低于 4.5。
+            overlayColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.pressed) ||
+                  states.contains(WidgetState.focused) ||
+                  states.contains(WidgetState.hovered)) {
+                return colors.accent.withValues(alpha: .04);
+              }
+              return null;
+            }),
+          ),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: IconButton.styleFrom(

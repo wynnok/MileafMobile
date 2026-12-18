@@ -20,6 +20,7 @@ import 'design/typography.dart';
 import 'number_format.dart' as nf;
 import 'reading_scope.dart';
 import 'statistics_insights_page.dart';
+import 'statistics_usage_page.dart' show drawTopicGridLine;
 import 'workspace.dart';
 import 'parking_observations_contract.g.dart' as dto;
 
@@ -39,15 +40,19 @@ class ParkingObservationPage extends StatefulWidget {
     super.key,
     required this.context,
     this.expanded = false,
+    this.sectionBuilder,
+    this.allowFocus = true,
   });
   final StatisticsInsightsContext context;
   final bool expanded;
+  final ObservationSectionBuilder? sectionBuilder;
+  final bool allowFocus;
   @override
   State<ParkingObservationPage> createState() => _ParkingObservationPageState();
 }
 
 class _ParkingObservationPageState extends State<ParkingObservationPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ReadingLifecycle<ParkingObservationPage> {
   Map<String, dynamic>? data;
   final List<Map<String, dynamic>> items = [];
   String? cursor, error;
@@ -111,6 +116,11 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && readingNow) load();
+  }
+
+  @override
+  Future<void> resumeReading() async {
+    if (!busy) await load();
   }
 
   Future<void> load({bool more = false, bool force = false}) async {
@@ -421,10 +431,13 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
         t = d?['totals'] as Map?,
         compact = c.compact && !widget.expanded;
     if (c.features['parking_observations'] != true) {
-      return StateView(
+      final unavailable = StateView(
+        compact: widget.sectionBuilder != null,
         kind: StateViewKind.empty,
         title: messages.unsupportedMessage('停放观察'),
       );
+      return widget.sectionBuilder?.call(unavailable, const [], false) ??
+          unavailable;
     }
     final rows = [
       if (d != null)
@@ -432,27 +445,43 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
           Map<String, dynamic>.from(x as Map),
     ];
     final totalMissing = t == null || t['soc_change_pp'] is! num;
+    final hasFocus = widget.allowFocus && !totalMissing;
     final allBucketsMissing =
         rows.isNotEmpty && rows.every((row) => row['soc_change_pp'] == null);
     final reasons = excludedReasons(t?['excluded_by_reason']);
     final content = <Widget>[
-      // 身份块：问题式标题 + 统计口径一句；刷新沿既有圆钮。
-      SectionHeader(
-        title: terms.parkingSocChange,
-        action: MileafIconButton(
-          icon: MileafIconName.refresh,
-          tooltip: '刷新停放观察',
-          onPressed: busy ? null : () => load(force: true),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: MileafSpace.s4),
-        child: Text(
-          '统计有效停车窗口，按窗口开始时间归期',
-          style: context.type.subheadline.copyWith(
-            color: context.colors.textSecondary,
+      // 身份块（Prism S14.2）：二级页标题 title2 + 口径一句 + 刷新圆钮。
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  terms.parkingSocChange,
+                  style: context.type.title2.copyWith(
+                    color: context.colors.text,
+                  ),
+                ),
+                const SizedBox(height: MileafSpace.s4),
+                Text(
+                  '统计有效停车窗口，按窗口开始时间归期',
+                  style: context.type.subheadline.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          const SizedBox(width: MileafSpace.s8),
+          MileafIconButton(
+            icon: MileafIconName.refresh,
+            tooltip: '刷新停放观察',
+            fill: MileafIconButtonFill.surface,
+            onPressed: busy ? null : () => load(force: true),
+          ),
+        ],
       ),
       if (busy) const MileafProgressLine(),
       if (error != null)
@@ -465,20 +494,51 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
             onAction: () => load(force: true),
           ),
         ),
-      // 结论卡：主值 metricLg + 不预测限定（§6 第 2 步收紧内边到 12）。
+      // 专题摘要焦点卡（S14.2）：停放属 dwell 中性域，焦点面用低饱和
+      // mutedPlum；卡头 = 图标 + 窗口期间，正文 = 百分点大读数与不预测
+      // 限定；折合每天与观测时长由卡外总量句给出，不重复进卡。
       Padding(
         padding: const EdgeInsets.only(top: MileafSpace.s12),
         child: MileafModuleCard.focused(
-          hue: totalMissing ? null : MileafDataDomain.dwell.hue,
-          padding: const EdgeInsets.all(MileafSpace.cardInset),
-          child: MetricBlock(
-            value: totalMissing
-                ? null
-                : nf.applyMinusSign(n(t['soc_change_pp'])),
-            unit: terms.percentagePoint,
-            scale: MetricValueScale.metricLg,
-            note: '只反映已记录的变化，不预测未来。',
-            semanticLabel: _conclusionSemantics(t, totalMissing),
+          hue: hasFocus ? MileafHue.mutedPlum : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Builder(
+                builder: (headerContext) {
+                  final headerColors = headerContext.colors;
+                  final calendar = c.workspace.calendar;
+                  final range = calendar == null
+                      ? null
+                      : c.window.range(calendar, c.workspace.session.now());
+                  return MileafPeriodHeader(
+                    // 卡头 = 图标 + 窗口期间 + 大读数；页标题已经写了专题名，
+                    // 卡头不再重复（同上文身份块），区间只在卡头出现一次。
+                    label: range?.text ?? terms.parkingSocChange,
+                    leading: MileafIcon(
+                      MileafIconName.moon,
+                      size: MileafIconMetrics.cardIcon,
+                      color: headerColors.textMuted,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: MileafSpace.s12),
+              Semantics(
+                container: true,
+                label: _conclusionSemantics(t, totalMissing),
+                excludeSemantics: true,
+                child: MetricBlock(
+                  value: totalMissing
+                      ? null
+                      : nf.applyMinusSign(n(t['soc_change_pp'])),
+                  unit: terms.percentagePoint,
+                  scale: MetricValueScale.display,
+                  note: '只反映已记录的变化，不预测未来。',
+                  hue: MileafDataDomain.dwell.hue,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -522,10 +582,23 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                MileafGroupHeader(
-                  title: '每段停车',
-                  footnote: allBucketsMissing ? '分桶电量变化缺失，不补零' : null,
+                MileafPeriodHeader(
+                  label: '每段停车',
+                  leading: MileafIconBadge(
+                    MileafIconName.clock,
+                    hue: MileafDataDomain.dwell.hue,
+                  ),
                 ),
+                if (allBucketsMissing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: MileafSpace.s4),
+                    child: Text(
+                      '分桶电量变化缺失，不补零',
+                      style: context.type.footnote.copyWith(
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: MileafSpace.s8),
                 Builder(
                   builder: (chartContext) {
@@ -571,10 +644,19 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                MileafGroupHeader(
-                  title: '停车时状态',
-                  footnote:
-                      '按有效停车时长计算占比${t['observed_hours'] is num && (t['observed_hours'] as num) <= 0 ? '，暂无观测小时' : ''}',
+                MileafPeriodHeader(
+                  label: '停车时状态',
+                  leading: MileafIconBadge(
+                    MileafIconName.moon,
+                    hue: MileafDataDomain.dwell.hue,
+                  ),
+                ),
+                const SizedBox(height: MileafSpace.s4),
+                Text(
+                  '按有效停车时长计算占比${t['observed_hours'] is num && (t['observed_hours'] as num) <= 0 ? '，暂无观测小时' : ''}',
+                  style: context.type.footnote.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: MileafSpace.s8),
                 stateDistribution(context, Map<String, dynamic>.from(t)),
@@ -612,12 +694,15 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
             ),
           ),
         ),
-      _notes(context),
+      if (widget.sectionBuilder == null) _notes(),
     ];
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: content,
     );
+    if (widget.sectionBuilder case final buildSection?) {
+      return buildSection(body, _groups(), hasFocus);
+    }
     if (compact) return body;
     // R01：专题主体沿共享内容限宽560，与其他专题页一致；compact分支保留。
     return MileafContent(
@@ -650,10 +735,24 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
                 MileafSpace.cardPad,
                 0,
               ),
-              child: MileafGroupHeader(
-                title: terms.parkingRecord,
-                footnote:
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MileafPeriodHeader(
+                    label: terms.parkingRecord,
+                    leading: MileafIconBadge(
+                      MileafIconName.mapPin,
+                      hue: MileafDataDomain.dwell.hue,
+                    ),
+                  ),
+                  const SizedBox(height: MileafSpace.s4),
+                  Text(
                     '已载入 ${items.length} 条记录，匹配 ${d?['matched_windows'] ?? '—'} 段；匹配数不等于有效数',
+                    style: context.type.footnote.copyWith(
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
             for (final (index, row) in items.indexed)
@@ -726,42 +825,42 @@ class _ParkingObservationPageState extends State<ParkingObservationPage>
       : '未知事件';
 
   /// R30：页尾「关于这些数据」五类；服务端原值只进技术详情（可复制）。
-  Widget _notes(BuildContext context) {
+  Widget _notes() => Padding(
+    padding: const EdgeInsets.only(top: MileafSpace.section),
+    child: MileafDataNotes(groups: _groups()),
+  );
+
+  List<MileafDataNoteGroup> _groups() {
     final c = widget.context, d = data;
     final calendar = c.workspace.calendar;
-    return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.section),
-      child: MileafDataNotes(
-        groups: [
-          const MileafDataNoteGroup(
-            category: DataNoteCategory.caliber,
-            note: '按窗口开始时间归期；闭合结束可晚于查询结束，但已发生且不晚于查询生成时间。不裁切或分摊SOC。精确事件边界取值，持续 ≥1 小时，绝对里程差 <1 km。状态仅代表记录，不归因车辆功能；离线不等于睡眠，开放状态归未知。状态记录不完整的窗口仍计入统计。',
-          ),
-          MileafDataNoteGroup(
-            category: DataNoteCategory.records,
-            note:
-                '窗口先按候选、未计入与尚未结束统计，未计入原因逐项列出；开放窗口没有最终变化。已载入 ${items.length} 条记录，匹配 ${d?['matched_windows'] ?? '—'} 段；匹配数不等于有效数。',
-          ),
-          MileafDataNoteGroup(
-            category: DataNoteCategory.time,
-            note: '所有时间按站点日历显示，统计时区 ${calendar?.identifier ?? '—'}。',
-          ),
-          if (d != null)
-            MileafDataNoteGroup(
-              category: DataNoteCategory.source,
-              note: '查询生成于 ${copy.formatPrecise(_local(d['as_of']))}。',
-            ),
-          if (d != null)
-            MileafDataNoteGroup(
-              category: DataNoteCategory.technical,
-              copyable: true,
-              // copy-guard: technical — 状态、算法版本与阈值原值只在技术详情。
-              note:
-                  'status ${d['status']}；method closed-window-soc-v1；validation provisional；thresholds ${d['thresholds'] ?? '默认：≥1h，绝对里程差<1km'}；from ${c.window.from}；to ${c.window.to}；bucket ${c.window.bucket}',
-            ),
-        ],
+    return [
+      const MileafDataNoteGroup(
+        category: DataNoteCategory.caliber,
+        note: '按窗口开始时间归期；闭合结束可晚于查询结束，但已发生且不晚于查询生成时间。不裁切或分摊SOC。精确事件边界取值，持续 ≥1 小时，绝对里程差 <1 km。状态仅代表记录，不归因车辆功能；离线不等于睡眠，开放状态归未知。状态记录不完整的窗口仍计入统计。',
       ),
-    );
+      MileafDataNoteGroup(
+        category: DataNoteCategory.records,
+        note:
+            '窗口先按候选、未计入与尚未结束统计，未计入原因逐项列出；开放窗口没有最终变化。已载入 ${items.length} 条记录，匹配 ${d?['matched_windows'] ?? '—'} 段；匹配数不等于有效数。',
+      ),
+      MileafDataNoteGroup(
+        category: DataNoteCategory.time,
+        note: '所有时间按站点日历显示，统计时区 ${calendar?.identifier ?? '—'}。',
+      ),
+      if (d != null)
+        MileafDataNoteGroup(
+          category: DataNoteCategory.source,
+          note: '查询生成于 ${copy.formatPrecise(_local(d['as_of']))}。',
+        ),
+      if (d != null)
+        MileafDataNoteGroup(
+          category: DataNoteCategory.technical,
+          copyable: true,
+          // copy-guard: technical — 状态、算法版本与阈值原值只在技术详情。
+          note:
+              'status ${d['status']}；method closed-window-soc-v1；validation provisional；thresholds ${d['thresholds'] ?? '默认：≥1h，绝对里程差<1km'}；from ${c.window.from}；to ${c.window.to}；bucket ${c.window.bucket}',
+        ),
+    ];
   }
 
   /// R29/R06.3/R06.4：正负柱图沿专题200（大字240）；Y 轴刻度右置；X 轴
@@ -978,6 +1077,7 @@ class _ParkingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final bound = scale.bound, span = scale.span;
+    final dataColor = hue?.solid(colors) ?? colors.accent;
     final tickPainters = [for (final text in scale.tickTexts) _measure(text)];
     // R29：X 轴首、中、末至多 3 个刻度；大字只留首末。
     final xLabels = largeText
@@ -1026,14 +1126,19 @@ class _ParkingPainter extends CustomPainter {
     canvas.drawLine(
       Offset(0, zeroY),
       Offset(plotWidth, zeroY),
-      Paint()..color = colors.line,
+      Paint()
+        ..color = colors.lineStrong
+        ..strokeWidth = 1,
     );
     for (final edge in [plotTop, plotBottom]) {
       if ((edge - zeroY).abs() > 1) {
-        canvas.drawLine(
+        drawTopicGridLine(
+          canvas,
           Offset(0, edge),
           Offset(plotWidth, edge),
-          Paint()..color = colors.line,
+          Paint()
+            ..color = colors.lineStrong
+            ..strokeWidth = 1,
         );
       }
     }
@@ -1051,7 +1156,7 @@ class _ParkingPainter extends CustomPainter {
     var lastKey = '';
     for (final key in xPainters.keys.toList()..sort()) {
       final (p, text) = xPainters[key]!;
-      if (text == lastKey) continue;
+      if (text == lastKey || p.width > plotWidth) continue;
       final center = x(key);
       final left = (center - p.width / 2).clamp(0.0, plotWidth - p.width);
       // R06.3：轴标签以可读为先，与前一个重叠时跳过。
@@ -1060,11 +1165,24 @@ class _ParkingPainter extends CustomPainter {
       lastRight = left + p.width;
       lastKey = text;
     }
+    final selection = selected.clamp(0, rows.length - 1);
+    if (rows[selection]['soc_change_pp'] is num) {
+      canvas.drawLine(
+        Offset(x(selection), plotTop),
+        Offset(x(selection), plotBottom),
+        Paint()
+          ..color = colors.accent
+          ..strokeWidth = MileafChartGrammar.selectionLine,
+      );
+    }
     for (var i = 0; i < rows.length; i++) {
       final v = rows[i]['soc_change_pp'];
       if (v is! num) continue; // R06.8：null 留槽，不补零。
-      // R06.5：普通柱宽上限12、端圆角2；槽位按真实比例，不设最小宽。
-      final barWidth = math.min(12.0, plotWidth / rows.length * .6);
+      // V06：普通柱宽上限10、占槽 60%；槽位按真实比例，不设最小宽。
+      final barWidth = math.min(
+        MileafChartMetrics.barMaxWidth,
+        plotWidth / rows.length * MileafChartMetrics.barSlotCoverage,
+      );
       final top = v >= 0 ? y(v) : zeroY;
       final bottom = v >= 0 ? zeroY : y(v);
       final rect = Rect.fromLTRB(
@@ -1081,34 +1199,30 @@ class _ParkingPainter extends CustomPainter {
           bottomLeft: Radius.circular(MileafRadius.xs),
           bottomRight: Radius.circular(MileafRadius.xs),
         ),
-        Paint()..color = hue?.solid(colors) ?? colors.accent,
+        Paint()..color = i == selection ? colors.accent : dataColor,
       );
       final point = Offset(x(i), y(v));
-      if (i == selected) {
+      if (i == selection) {
         canvas.drawCircle(
           point,
           MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
           Paint()..color = colors.surface,
         );
+        canvas.drawCircle(
+          point,
+          MileafChartGrammar.selectionDot,
+          Paint()
+            ..color = colors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = MileafChartGrammar.selectionRing,
+        );
+      } else if (v == 0) {
+        canvas.drawCircle(
+          point,
+          MileafChartMetrics.zeroDot,
+          Paint()..color = dataColor,
+        );
       }
-      canvas.drawCircle(
-        point,
-        i == selected
-            ? MileafChartGrammar.selectionDot
-            : MileafChartMetrics.pointRadius,
-        Paint()..color = hue?.solid(colors) ?? colors.accent,
-      );
-    }
-    // R29：选中补 1 逻辑像素竖线。
-    final selection = selected.clamp(0, rows.length - 1);
-    if (rows[selection]['soc_change_pp'] is num) {
-      canvas.drawLine(
-        Offset(x(selection), plotTop),
-        Offset(x(selection), plotBottom),
-        Paint()
-          ..color = colors.textSecondary
-          ..strokeWidth = MileafChartGrammar.selectionLine,
-      );
     }
     for (final (p, _) in xPainters.values) {
       p.dispose();
@@ -1141,11 +1255,12 @@ class _ParkingPainter extends CustomPainter {
       old.scale != scale ||
       old.axisPad != axisPad ||
       old.calendar != calendar ||
+      old.colors != colors ||
       // CL12：色相变了必须重画，否则切换期间或主题后柱色不跟着变。
       old.hue != hue;
 }
 
-/// R06.10 状态编码：在线实色（accent），睡眠中性实色+斜线，离线中性实色+
+/// R06.10 状态编码：在线取停放域实色，睡眠中性实色+斜线，离线中性实色+
 /// 点纹，未知空底+描边。纹理线1、间隔6；颜色取现有palette，不做新token。
 class _StateSegmentPainter extends CustomPainter {
   _StateSegmentPainter(this.category, this.colors, this.radius);
@@ -1156,7 +1271,7 @@ class _StateSegmentPainter extends CustomPainter {
 
   void paintRect(Canvas canvas, Rect rect) {
     final fill = switch (category) {
-      'online' => colors.accent,
+      'online' => MileafDataDomain.dwell.solid(colors),
       'asleep' || 'offline' => colors.textFaint,
       _ => null,
     };
@@ -1178,13 +1293,15 @@ class _StateSegmentPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
-          ..color = colors.lineStrong,
+          ..color = colors.controlBorder,
       );
     }
     if (category == 'asleep' || category == 'offline') {
-      // 纹理线1、间隔6，用画布底色把实色刻出纹理；点纹直径2。
+      // 纹理线1、间隔6，用卡片底色把实色刻出纹理；点纹直径2。
+      canvas.save();
+      canvas.clipRRect(shape);
       final texture = Paint()
-        ..color = colors.canvas
+        ..color = colors.surface
         ..strokeWidth = 1
         ..style = PaintingStyle.stroke;
       if (category == 'asleep') {
@@ -1207,6 +1324,7 @@ class _StateSegmentPainter extends CustomPainter {
           }
         }
       }
+      canvas.restore();
     }
   }
 

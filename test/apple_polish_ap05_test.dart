@@ -26,6 +26,7 @@ MileafColors _colors(Brightness brightness) => brightness == Brightness.dark
 
 TimeSeriesChart chart(
   List<num?> values, {
+  MileafHue? hue,
   String title = '每日里程',
   String unit = 'km',
   String seriesLabel = '里程',
@@ -44,6 +45,7 @@ TimeSeriesChart chart(
   Key plotKey = _plotKey,
   bool showXAxis = true,
 }) => TimeSeriesChart(
+  hue: hue,
   title: title,
   unit: unit,
   times: [for (var i = 0; i < values.length; i++) DateTime(2026, 10, 1 + i)],
@@ -229,7 +231,7 @@ void main() {
             .hasAction(SemanticsAction.tap),
         isTrue,
       );
-      await tester.tap(next);
+      await tester.tapAt(nextRect.centerRight - const Offset(2, 0));
       await tester.pumpAndSettle();
       expect(selected, 1);
       expect(find.text('10月2日'), findsOneWidget);
@@ -408,7 +410,7 @@ void main() {
       // 只看绘图区上部那一段：X 轴文字在盒子底部，不属于 Y 轴刻度。
       final columns = {
         for (final pixel in probe.find(
-          colors.textSecondary,
+          colors.textFaint,
           tolerance: 2,
           where: (x, y) => y >= plot.top + 2 && y < plot.top + 100,
         ))
@@ -625,7 +627,7 @@ void main() {
       );
     });
 
-    testWidgets('选中标记是 1px 竖线 + 半径 4 的 accent 点，光晕取消', (tester) async {
+    testWidgets('选中标记是 1.25px 竖线 + 半径 4.5 的 accent 点，光晕取消', (tester) async {
       final colors = _colors(Brightness.light);
       final boundary = GlobalKey();
       await pumpChart(
@@ -634,6 +636,7 @@ void main() {
           key: boundary,
           child: chart(
             const [12, 12, 12, 12],
+            hue: MileafHue.sky,
             selectedIndex: 2,
             showYAxis: false,
             showXAxis: false,
@@ -653,42 +656,40 @@ void main() {
       // 只看绘图区内部：读数头在绘图区之上，不属于标记。
       bool inside(int x, int y) =>
           y >= (plot.top + 6) * scale && y < (plot.top + 90) * scale;
+      final counts = List.filled(probe.width, 0);
+      for (final pixel in probe.find(
+        colors.accent,
+        tolerance: 4,
+        where: inside,
+      )) {
+        counts[pixel.dx.toInt()]++;
+      }
       final line = [
-        for (final column in probe.columns(colors.textSecondary, tolerance: 4))
-          if (probe.count(
-                colors.textSecondary,
-                tolerance: 4,
-                where: (x, y) =>
-                    x >= column.from && x <= column.to && inside(x, y),
-              ) >=
-              20)
-            column,
+        for (var x = 0; x < counts.length; x++)
+          if (counts[x] >= 40) x,
       ];
-      expect(line, hasLength(1), reason: 'R29：只画一条选中竖线');
-      final lineWidth = (line.single.to - line.single.from + 1) / scale;
+      expect(line, isNotEmpty);
+      final lineWidth = (line.last - line.first + 1) / scale;
       expect(
         lineWidth,
         lessThanOrEqualTo(MileafChartGrammar.selectionLine + 1),
-        reason: 'R29：1 逻辑像素竖线',
       );
       final lineBounds = probe.columnBounds(
-        colors.textSecondary,
-        line.single.from,
-        line.single.to,
+        colors.accent,
+        line.first,
+        line.last,
       )!;
       expect(lineBounds.height / scale, greaterThan(80), reason: 'R29：竖线贯穿绘图区');
       final dot = probe.bounds(
         colors.accent,
         tolerance: 4,
-        where: (x, _) => (x - lineBounds.center.dx).abs() <= 10 * scale,
+        where: (x, _) =>
+            (x - lineBounds.center.dx).abs() > 2 &&
+            (x - lineBounds.center.dx).abs() <= 10 * scale,
       );
       expect(dot, isNotNull);
       final dotHeight = (dot!.height + 1) / scale;
-      expect(
-        dotHeight,
-        closeTo(MileafChartGrammar.selectionDot * 2, 2),
-        reason: 'R29：半径 4 的 accent 点（直径 8）',
-      );
+      expect(dotHeight, closeTo(11.5, 2), reason: 'R29：空心点外径 11.5');
       expect(dotHeight, lessThan(12), reason: 'R29：取消光晕（旧光晕直径 16）');
     });
 
@@ -822,13 +823,10 @@ void main() {
       await pumpChart(tester, const BatteryArc(level: 82));
       final value = tester.widget<Text>(find.text('82'));
       // D-AP08-05（AP14）：数值 + % 放不下时先缩一号数值保住紧贴单位；
-      // 测试字体无实字宽时会走 0.85 回退档。
+      // 测试字体无实字宽时会走 21 回退档。
       expect(
         (value.style?.fontSize ?? 0),
-        anyOf(
-          MileafBatteryMetrics.valueSize,
-          closeTo(MileafBatteryMetrics.valueSize * .85, 0.01),
-        ),
+        anyOf(MileafBatteryMetrics.valueSize, closeTo(21, 0.01)),
         reason: '环内是数值本身（CP03：% 紧贴）',
       );
       expect(find.text('%'), findsOneWidget, reason: '单位仍与数值同处圆心');

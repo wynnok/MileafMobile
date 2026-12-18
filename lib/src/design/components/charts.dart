@@ -20,7 +20,11 @@ class ChartSeries {
     required this.label,
     required this.values,
     this.style = ChartSeriesStyle.line,
+    this.lineColor,
+    this.dashed = false,
   });
+  final Color? lineColor;
+  final bool dashed;
   final String label;
   final List<num?> values;
   final ChartSeriesStyle style;
@@ -36,20 +40,15 @@ abstract final class MileafChartGrammar {
   /// 柱值端圆角上限：实际取 min(4, 柱宽/2)。
   static const barEndRadius = 4.0;
 
-  /// 选中竖线：1 逻辑像素、textSecondary。
-  static const selectionLine = 1.0;
-
-  /// 选中的 accent 点半径 4，外加 2 像素卡片底色描边（R29）。
-  static const selectionDot = 4.0;
-  static const selectionRing = 2.0;
+  static const selectionLine = 1.25;
+  static const selectionDot = 4.5;
+  static const selectionRing = 2.5;
 
   /// 条形图参照刻度：宽 = 柱宽 + 4，线宽 1.5，reference 色。
   static const referenceTickBleed = 4.0;
 
-  /// 步进圆钮：视觉 36、命中 44、图标 20（R24/R27）。
-  static const stepVisual = 36.0;
-  static const stepHit = 44.0;
-  static const stepIcon = 20.0;
+  static const stepVisual = 32.0;
+  static const stepIcon = 16.0;
 
   /// 读数头第三行（参照与差值一句）的行盒。它必须拿到整张卡的内宽——
   /// 步进只占日期/数值那一行（2026-11-19 用户第二次截图）。
@@ -177,6 +176,7 @@ class TimeSeriesChart extends StatefulWidget {
     required this.series,
     required this.semanticsLabel,
     this.subtitle,
+    this.showHeading = true,
     this.controls,
     this.headerTrailing,
     this.height,
@@ -211,6 +211,10 @@ class TimeSeriesChart extends StatefulWidget {
   final List<ChartSeries> series;
   final String semanticsLabel;
   final String? subtitle;
+
+  /// 卡头自带名称时（Prism 焦点卡：图标底座 + 期间名 + 区间）关掉图内标题行，
+  /// 避免同一件事在一张卡里写两遍。语义标签仍用 [title]。
+  final bool showHeading;
   final Widget? controls;
 
   /// 指标控件。占标题之下的独立一行：它按顺序改变图里的数据身份，不该和
@@ -454,13 +458,14 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
     // 阅读顺序：名称 → 度量 → 窗口 → 指标控件 → 读数头 → 绘图区 → 轴 →
     // 图例 → 限定脚注 → 下钻（R29）。
     final chrome = <Widget>[
-      _ChartHeading(
-        title: widget.title,
-        unit: widget.unit,
-        subtitle: widget.subtitle,
-        titleColor: titleColor,
-        metaColor: metaColor,
-      ),
+      if (widget.showHeading)
+        _ChartHeading(
+          title: widget.title,
+          unit: widget.unit,
+          subtitle: widget.subtitle,
+          titleColor: titleColor,
+          metaColor: metaColor,
+        ),
       if (widget.headerTrailing != null) ...[
         const SizedBox(height: MileafSpace.s12),
         widget.headerTrailing!,
@@ -767,22 +772,21 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
                       selected: selected,
                       plot: plot,
                       progress: 1,
-                      // CL53：线取 strong（浅色深一档、深色即 solid），面取亮面。
                       primary:
-                          widget.hue?.strong(colors) ??
+                          widget.hue?.solid(colors) ??
                           (onHero ? colors.accentHero : colors.accent),
-                      fill: widget.hue?.marker,
                       reference: colors.reference,
-                      axis: onHero ? colors.heroMuted : colors.textSecondary,
+                      axis: onHero ? colors.heroMuted : colors.textFaint,
                       baseline: onHero
                           ? colors.heroText.withValues(alpha: .12)
-                          : colors.line,
-                      selectionLine: onHero
-                          ? colors.heroMuted
-                          : colors.textSecondary,
+                          : colors.lineStrong,
+                      grid: onHero
+                          ? colors.heroText.withValues(alpha: .18)
+                          : colors.lineStrong,
+                      selectionLine: colors.accent,
                       markerBackdrop:
                           widget.markerBackdrop ??
-                          (onHero ? colors.accentHero : colors.surface),
+                          (onHero ? colors.hero : colors.surface),
                       scaler: MediaQuery.textScalerOf(context),
                       yRange: widget.yRange,
                       showYAxis: widget.showYAxis,
@@ -791,7 +795,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
                         for (var i = 0; i < indices.length; i++)
                           indices[i]: labels[i],
                       },
-                      largeText: MileafLayout.largeText(context),
+                      sparseTicks: plotHeight < sizes.first.height * 2.5,
                     ),
                   ),
                 ),
@@ -822,8 +826,10 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
         for (final entry in entries)
           (
             label: entry.series.label,
-            color: _seriesColor(entry.series, colors),
-            dashed: entry.series.style == ChartSeriesStyle.reference,
+            color: entry.series.lineColor ?? _seriesColor(entry.series, colors),
+            dashed:
+                entry.series.dashed ||
+                entry.series.style == ChartSeriesStyle.reference,
             swatch: entry.swatch,
           ),
       ],
@@ -835,7 +841,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
       switch (series.style) {
         ChartSeriesStyle.reference => colors.reference,
         _ =>
-          widget.hue?.strong(colors) ??
+          widget.hue?.solid(colors) ??
               (widget.onHero ? colors.accentHero : colors.accent),
       };
 
@@ -859,7 +865,10 @@ class _TimeSeriesChartState extends State<TimeSeriesChart>
       for (final s in keyed)
         (
           series: s,
-          swatch: s.style == ChartSeriesStyle.reference || measures.length == 1,
+          swatch:
+              s.style == ChartSeriesStyle.reference ||
+              measures.length == 1 ||
+              measures.every((series) => series.lineColor != null),
         ),
     ];
   }
@@ -950,7 +959,7 @@ class MileafChartReadout extends StatelessWidget {
         final inlineWidth = math.max(
           1.0,
           constraints.maxWidth -
-              (hasSteps ? 2 * MileafChartGrammar.stepHit : 0),
+              (hasSteps ? 2 * MileafLayout.touchTarget(context) : 0),
         );
         final contextWidth = constraints.maxWidth;
         // 没有参照系列时第三行根本不存在：不留空行，别把首屏预算推下去。
@@ -1163,21 +1172,22 @@ class _ChartStepButton extends StatelessWidget {
     button: true,
     enabled: enabled,
     label: label,
-    child: SizedBox.square(
-      dimension: MileafChartGrammar.stepHit,
-      child: Center(
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        canRequestFocus: false,
+        customBorder: const CircleBorder(),
         child: SizedBox.square(
-          dimension: MileafChartGrammar.stepVisual,
-          child: Material(
-            color: colors.segmentTrack,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? onTap : null,
-              // R29：键盘路径「Tab 到图表、←/→ 步进」沿既有实现。步进圆钮
-              // 若进入焦点顺序，第一次 Tab 会落在读数头尾部而不是绘图区，
-              // 键盘用户反而失去左右键步进。读屏仍可通过按钮语义触发。
-              canRequestFocus: false,
+          dimension: MileafLayout.touchTarget(context),
+          child: Center(
+            child: Ink(
+              width: MileafChartGrammar.stepVisual,
+              height: MileafChartGrammar.stepVisual,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.segmentTrack,
+              ),
               child: Center(
                 child: MileafIcon(
                   icon,
@@ -1329,7 +1339,7 @@ class _ChartLegend extends StatelessWidget {
   }
 }
 
-/// 标记的缩影：实线 12×2 与参照的 4/2 虚线同宽，图例本身就是图形语法的一段。
+/// 标记的缩影：实线与参照虚线各按自己的笔画宽度画，图例本身就是图形语法的一段。
 class _LegendMark extends StatelessWidget {
   const _LegendMark({super.key, required this.color, required this.dashed});
 
@@ -1343,8 +1353,12 @@ class _LegendMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const dash = MileafChartMetrics.referenceDash;
+    // Prism S10：柱宽收窄到 10 后，虚线样本仍按「实 4、空 4、实 4」画满
+    // 12，不能挤进 10 的盒子里（每帧 2px 溢出）。样本宽度按虚线自身长度取，
+    // 图例里两种记号只差 2pt，看不出来。
+    final width = dashed ? dash.first * 2 + dash.last : _width;
     return SizedBox(
-      width: _width,
+      width: width,
       height: MileafChartMetrics.lineStroke,
       child: dashed
           ? Row(
@@ -1426,6 +1440,8 @@ class StemChart extends StatelessWidget {
     this.compactReadout = false,
     this.showSteps = true,
     this.readoutDate,
+    this.style = ChartSeriesStyle.stem,
+    this.showHeading = true,
   });
 
   final String title;
@@ -1458,14 +1474,16 @@ class StemChart extends StatelessWidget {
   final bool showSteps;
   final String Function(DateTime)? readoutDate;
 
+  /// Prism S10：日常数值序列默认仍用细柱（stem）；整日累计量改用圆角柱。
+  final ChartSeriesStyle style;
+  final bool showHeading;
+
   @override
   Widget build(BuildContext context) => TimeSeriesChart(
     title: title,
     unit: unit,
     times: times,
-    series: [
-      ChartSeries(label: title, values: values, style: ChartSeriesStyle.stem),
-    ],
+    series: [ChartSeries(label: title, values: values, style: style)],
     semanticsLabel: semanticsLabel,
     hue: hue,
     subtitle: subtitle,
@@ -1486,6 +1504,7 @@ class StemChart extends StatelessWidget {
     compactReadout: compactReadout,
     showSteps: showSteps,
     readoutDate: readoutDate,
+    showHeading: showHeading,
   );
 }
 
@@ -1624,18 +1643,18 @@ class _ChartPainter extends CustomPainter {
     required this.plot,
     required this.progress,
     required this.primary,
-    this.fill,
     required this.reference,
     required this.axis,
     this.yRange,
     required this.baseline,
+    required this.grid,
     required this.selectionLine,
     required this.markerBackdrop,
     required this.scaler,
     required this.showYAxis,
     required this.showXAxis,
     required this.tickLabels,
-    required this.largeText,
+    required this.sparseTicks,
   });
 
   final List<DateTime> times;
@@ -1645,12 +1664,12 @@ class _ChartPainter extends CustomPainter {
   final double progress;
   final Color primary;
 
-  /// 面积填充与选中点圆心用的亮面色（CL53）。为 null 时退回 [primary] 与
-  /// 改造前的 16% 淡填充——未接色相的图表（如 hero 内嵌图）保持原样。
-  final Color? fill;
   final Color reference;
   final Color axis;
   final Color baseline;
+
+  /// Prism：刻度虚线。只在有 Y 轴时画，零线仍由 [baseline] 实线承担。
+  final Color grid;
   final Color selectionLine;
   final Color markerBackdrop;
   final TextScaler scaler;
@@ -1658,7 +1677,7 @@ class _ChartPainter extends CustomPainter {
   final bool showYAxis;
   final bool showXAxis;
   final Map<int, String> tickLabels;
-  final bool largeText;
+  final bool sparseTicks;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1705,7 +1724,7 @@ class _ChartPainter extends CustomPainter {
 
     if (showYAxis) {
       // R29：刻度文字在绘图区右侧，默认 3 个刻度。
-      for (final value in {low, if (!largeText) (low + high) / 2, high}) {
+      for (final value in {low, if (!sparseTicks) (low + high) / 2, high}) {
         final text = _axisNumber(value);
         final painter = TextPainter(
           text: TextSpan(text: text, style: labelStyle),
@@ -1741,7 +1760,24 @@ class _ChartPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(clip);
 
-    // Zero baseline is the only horizontal line drawn by default.
+    // Prism：刻度虚线垫在数据下面，零基线仍用实线，避免网格压过数据。
+    if (showYAxis) {
+      final gridPaint = Paint()
+        ..color = grid
+        ..strokeWidth = 1;
+      for (final value in {low, if (!sparseTicks) (low + high) / 2, high}) {
+        if (low <= 0 && high >= 0 && value == 0) continue;
+        _dashedLine(
+          canvas,
+          Offset(plot.left, y(value)),
+          Offset(plot.right, y(value)),
+          gridPaint,
+          gridLine: true,
+        );
+      }
+    }
+
+    // Zero baseline is the only solid horizontal line drawn by default.
     if (low <= 0 && high >= 0) {
       canvas.drawLine(
         Offset(plot.left, y(0)),
@@ -1784,8 +1820,7 @@ class _ChartPainter extends CustomPainter {
     );
   }
 
-  /// R29 选中标记：1 逻辑像素竖线 + 半径 4 的 accent 点 + 2 像素卡片底色描边，
-  /// 不再有光晕。真实 0 也按同一标记选中，柱体积仍为零。
+  /// V06 真实零可选，缺测不画标记。
   void _drawSelection(
     Canvas canvas,
     double Function(int) x,
@@ -1815,28 +1850,13 @@ class _ChartPainter extends CustomPainter {
       MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
       Paint()..color = markerBackdrop,
     );
-    final center = fill;
-    if (center == null) {
-      canvas.drawCircle(
-        point,
-        MileafChartGrammar.selectionDot,
-        Paint()..color = primary,
-      );
-      return;
-    }
-    // VH25：配色原值填圆心，可辨边界由文字档描边承担。
-    canvas.drawCircle(
-      point,
-      MileafChartGrammar.selectionDot,
-      Paint()..color = center,
-    );
     canvas.drawCircle(
       point,
       MileafChartGrammar.selectionDot,
       Paint()
-        ..color = primary
+        ..color = selectionLine
         ..style = PaintingStyle.stroke
-        ..strokeWidth = MileafChartMetrics.currentRing,
+        ..strokeWidth = MileafChartGrammar.selectionRing,
     );
   }
 
@@ -1847,24 +1867,15 @@ class _ChartPainter extends CustomPainter {
     double Function(num) y,
   ) {
     final runs = chartRuns(chart.values);
-    // CL53：接了色相的图表用亮面做填充，深一档的 strong 做线——面与线是
-    // 两个不同的色阶，而不是同一个颜色的两种透明度。没有色相时保持改造前
-    // 的「同色 16% 淡填充」，避免未接线的 hero 图被顺手改掉。
-    final areaBase = fill ?? primary;
-    final areaMax = fill == null
-        ? MileafChartMetrics.areaMaxOpacity
-        : MileafChartMetrics.fillMaxOpacity;
-    final areaMin = fill == null
-        ? MileafChartMetrics.areaMinOpacity
-        : MileafChartMetrics.fillMinOpacity;
+    final ink = chart.lineColor ?? primary;
     final areaPaint = Paint()
       ..shader =
           LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              areaBase.withValues(alpha: areaMax),
-              areaBase.withValues(alpha: areaMin),
+              primary.withValues(alpha: MileafChartMetrics.areaMaxOpacity),
+              primary.withValues(alpha: MileafChartMetrics.areaMinOpacity),
             ],
           ).createShader(
             Rect.fromLTWH(plot.left, plot.top, plot.width, plot.height),
@@ -1886,20 +1897,36 @@ class _ChartPainter extends CustomPainter {
           ..close();
         canvas.drawPath(fill, areaPaint);
       }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = primary
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = MileafChartMetrics.lineStroke
-          ..strokeJoin = StrokeJoin.round
-          ..strokeCap = StrokeCap.round,
-      );
+      final stroke = Paint()
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = chart.dashed
+            ? MileafChartMetrics.referenceStroke
+            : MileafChartMetrics.lineStroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = chart.dashed ? StrokeCap.butt : StrokeCap.round;
+      if (chart.dashed) {
+        for (final metric in path.computeMetrics()) {
+          const pattern = MileafChartMetrics.referenceDash;
+          for (
+            var start = 0.0;
+            start < metric.length;
+            start += pattern.first + pattern.last
+          ) {
+            canvas.drawPath(
+              metric.extractPath(start, start + pattern.first),
+              stroke,
+            );
+          }
+        }
+      } else {
+        canvas.drawPath(path, stroke);
+      }
       if (run.length == 1) {
         canvas.drawCircle(
           Offset(x(run.first), y(chart.values[run.first]!)),
           MileafChartMetrics.pointRadius,
-          Paint()..color = primary,
+          Paint()..color = ink,
         );
       }
     }
@@ -1952,12 +1979,18 @@ class _ChartPainter extends CustomPainter {
     }
   }
 
-  void _dashedLine(Canvas canvas, Offset from, Offset to, Paint paint) {
+  void _dashedLine(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    Paint paint, {
+    bool gridLine = false,
+  }) {
     final delta = to - from;
     final length = delta.distance;
     if (length == 0) return;
-    final dash = MileafChartMetrics.referenceDash.first;
-    final gap = MileafChartMetrics.referenceDash.last;
+    final dash = gridLine ? 3.0 : MileafChartMetrics.referenceDash.first;
+    final gap = gridLine ? 3.0 : MileafChartMetrics.referenceDash.last;
     for (var distance = 0.0; distance < length; distance += dash + gap) {
       final end = math.min(distance + dash, length);
       canvas.drawLine(
@@ -1968,7 +2001,7 @@ class _ChartPainter extends CustomPainter {
     }
   }
 
-  /// 柱：宽 ≤12，只在数值端做 min(4, 宽/2) 圆角；真实 0 是基线上的点，
+  /// 柱：宽 ≤10，只在数值端做 min(4, 宽/2) 圆角；真实 0 是基线上的点，
   /// null 留空（R29）。
   void _drawBars(
     Canvas canvas,
@@ -2000,15 +2033,15 @@ class _ChartPainter extends CustomPainter {
         bottomLeft: positive ? zero : radius,
         bottomRight: positive ? zero : radius,
       );
-      // CL53.1：柱体仍取 strong（浅色 5.90:1 / 深色 7.42:1）。试过「亮面填充 +
-      // strong 描边」：图形卡本身是色相洗底，同色相的亮面压在同色相的浅底上
-      // 只剩 1.5:1，远看像空心描边，反而更弱——亮面只适合压在中性底上。
-      canvas.drawRRect(rrect, Paint()..color = primary);
+      canvas.drawRRect(
+        rrect,
+        Paint()..color = i == selected ? selectionLine : primary,
+      );
       if (value == 0) {
         canvas.drawCircle(
           Offset(x(i), y(0)),
           MileafChartMetrics.zeroDot,
-          Paint()..color = primary,
+          Paint()..color = i == selected ? selectionLine : primary,
         );
       }
     }

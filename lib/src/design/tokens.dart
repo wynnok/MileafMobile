@@ -8,12 +8,31 @@ import 'package:flutter/material.dart';
 abstract final class MileafPalette {
   const MileafPalette._();
 
-  static const brand = Color(0xFF0E7C7B);
-  static const brandSeriesDark = Color(0xFF5BAAA3);
-  static const brandStrongLight = Color(0xFF145B5C);
-  static const brandForegroundDark = Color(0xFF8DDBD4);
-  static const brandOnFocusDark = Color(0xFFA0E5DB);
-  static const brandOnFocusLight = Color(0xFF143F43);
+  /// ADR 0024 V02。无域图表的副色与动作色保持至少 1.4:1。
+  static const brand = Color(0xFF2B54F5);
+  static const brandSeriesLight = Color(0xFF1088C2);
+  static const brandSeriesDark = Color(0xFF387DF0);
+  static const brandStrongLight = brand;
+  static const brandForegroundDark = Color(0xFF789BFF);
+
+  static const lensLight = Color(0xE6FFFFFF);
+  static const lensDark = Color(0xEB1C202C);
+  static const focusSecondaryLight = Color.fromRGBO(255, 255, 255, .90);
+  static const focusSecondaryDark = Color.fromRGBO(255, 255, 255, .84);
+  static const focusDividerLight = Color.fromRGBO(255, 255, 255, .22);
+  static const focusDividerDark = Color.fromRGBO(255, 255, 255, .18);
+  static const focusCapsuleLight = Color.fromRGBO(0, 0, 0, .16);
+  static const focusCapsuleDark = Color.fromRGBO(255, 255, 255, .14);
+  static const focusRimLight = Color.fromRGBO(255, 255, 255, .16);
+  static const focusRimDark = focusCapsuleDark;
+
+  /// Material 导航主题也冻结在切换前的解析值。
+  static const navIndicatorLight = Color(0xFFEAF2FF);
+  static const navIndicatorDark = Color(0xFF1A3150);
+  static const navCaptionLight = Color(0xFF475569);
+  static const navCaptionDark = Color(0xFFB4C0D0);
+  static const navIconLight = Color(0xFF59697D);
+  static const navIconDark = Color(0xFFA4B2C6);
 
   /// Existing destination and interaction colours reserved for the bottom bar.
   static const navigationActiveLight = Color(0xFF0B62C4);
@@ -21,24 +40,22 @@ abstract final class MileafPalette {
   static const navigationPressLight = Color(0xFFDCEBFD);
   static const navigationPressDark = Color(0x2964A8FF);
 
-  static const lightFocusMuted = Color(0xFF344251);
-  static const darkFocusMuted = Color(0xFFCAD5DF);
-
   /// 深色中性：hero / canvas / surface / surfaceRaised。
-  static const slate1000 = Color(0xFF06090E);
-  static const slate950 = Color(0xFF0A0B0D);
-  static const slate900 = Color(0xFF171A22);
-  static const slate850 = Color(0xFF212632);
+  static const slate1000 = Color(0xFF060B12);
+  static const slate950 = Color(0xFF0B0C10);
+  static const slate900 = Color(0xFF15171F);
+  static const slate850 = Color(0xFF1B2431);
 
   /// 浅色中性：canvas / surface。
-  static const canvasLight = Color(0xFFF6F5F8);
-  static const canvasDark = Color(0xFF101218);
-  static const cardLight = Color(0xFFF0EEF4);
-  static const cardDark = Color(0xFF222532);
-  static const segmentTrackLight = Color(0xFFE9EAF0);
-  static const segmentSelectedLight = Color(0xFFDFF2EF);
-  static const segmentSelectedDark = Color(0xFF233B3A);
-  static const segmentBorderDark = Color(0xFF7E8994);
+  static const canvasLight = Color(0xFFF5F5F7);
+  static const canvasDark = slate950;
+  static const cardLight = Color(0xFFFFFFFF);
+  static const cardDark = slate900;
+  static const segmentTrackLight = Color(0xFFE9ECF2);
+  static const controlTrackDark = Color(0xFF202431);
+  static const segmentSelectedLight = Color(0xFFFFFFFF);
+  static const segmentSelectedDark = Color(0xFF2D3347);
+  static const segmentBorderDark = Color.fromRGBO(255, 255, 255, .12);
   static const navigationSurfaceDark = Color(0xFF12161C);
   static const navigationRaisedDark = Color(0xFF191E25);
   static const navigationSelectionLight = Color(0xFFE6E9ED);
@@ -47,57 +64,60 @@ abstract final class MileafPalette {
   static const paper0 = Color(0xFFFFFFFF);
 
   /// 深色正文与 hero 内三级文字。
-  static const mist0 = Color(0xFFF2F4F7);
-  static const mist400 = Color(0xFFB7C3D0);
-  static const mist500 = Color(0xFF9AA5B1);
-  static const mist550 = Color(0xFF8A96A4);
-  static const mist600 = Color(0xFF94A2AF);
+  static const mist0 = Color(0xFFF5F7FA);
+  static const mist400 = Color(0xFFB4BCCB);
+  static const mist500 = Color(0xFFA4B2C6);
+  static const mist550 = Color(0xFFA4B2C6);
+  static const mist600 = Color(0xFF939CAE);
 
   /// 浅色正文。
-  static const graphite900 = Color(0xFF0E1319);
-  static const graphite600 = Color(0xFF50606D);
-  static const graphite500 = Color(0xFF5B6874);
+  static const graphite900 = Color(0xFF111318);
+  static const graphite600 = Color(0xFF4B5262);
+  static const graphite500 = Color(0xFF5F6778);
 
-  /// R23.5 controlBorder：从 textMuted 改为更轻的独立中性色。
-  ///
-  /// 规格候选浅 #808A95 / 深 #626C78 经合成实测在相邻底色
-  /// alphaBlend(accentSoft, canvas) 上为 2.90 / 2.94（<3:1），按 R23.5
-  /// 「任何相邻底色低于 3:1 即否决」否决；现值为满足全部相邻底色
-  /// ≥3:1 的最轻取值（浅对 #DCEBFD 3.17、深对 #182434 3.14）。
-  static const controlBorderLight = Color(0xFF7A8390);
-  static const controlBorderDark = Color(0xFF737D87);
+  /// V02 必要控件边界。
+  static const controlBorderLight = Color(0xFF798294);
+  static const controlBorderDark = Color(0xFF737D92);
 
   /// 参照/基线，两模式都是中性石墨。
-  static const steel500 = Color(0xFF5F6B78);
-  static const steel300 = Color(0xFF8E99A6);
+  /// Prism：浅色参照文字需 4.5:1（原 4.39 差一档），加深到 5.09。
+  static const steel500 = Color(0xFF5B6A7D);
+  static const steel300 = Color(0xFF8B98AB);
 
-  /// 状态色：warning / error，只出现在状态与校验。
-  static const amber500 = Color(0xFFB45309);
-  static const amber400 = Color(0xFFFFB020);
-  static const red600 = Color(0xFFCE271B);
-  static const red400 = Color(0xFFFF7A70);
+  /// V02 警告图形。旧页直接用 warning 在 canvas 写小字，保留深一档。
+  static const warningGraphicLight = Color(0xFFB35900);
+  static const amber500 = Color(0xFF8A5C00);
+  static const amber400 = Color(0xFFFFC94D);
+  static const red600 = Color(0xFFD42A3B);
+  static const red400 = Color(0xFFFF7382);
 
   /// 浅色 hero 锚点。Spec §2.2 的 slate 档位只覆盖深色，浅色 hero 是独立取值。
-  static const heroLight = Color(0xFF070B11);
+  static const heroLight = Color(0xFFFFFFFF);
 
   /// Alpha-based lines and overlays; kept here so pages never mix their own.
-  static const lineDark = Color(0x17F2F4F7); // 242,244,247 · 9%
-  static const lineStrongDark = Color(0x24F2F4F7); // 14%
-  static const lineLight = Color(0x1A0E1319); // 14,19,25 · 10%
-  static const lineStrongLight = Color(0x290E1319); // 16%
+  static const lineDark = Color(0x1AE2E8F8);
+  static const lineStrongDark = Color(0x2CE2E8F8);
+  static const lineLight = Color(0x14111318);
+  static const lineStrongLight = Color(0x24111318);
   static const navDark = Color(0xE60A0B0D); // 10,11,13 · 90%
   static const navLight = Color(0xE0FFFFFF); // 88%
   static const navHighlightDark = Color(0x1AFFFFFF); // 10%
   static const navHighlightLight = Color(0x59FFFFFF); // 35%
   static const scrimDark = Color(0x80000000); // 50%
-  static const scrimLight = Color(0x590E1319); // 35%
-  static const skeletonDark = Color(0x12F2F4F7); // 7%
-  static const skeletonLight = Color(0x0F0E1319); // 6%
-  static const accentSoftDark = Color(0x298DDBD4); // 品牌亮面 · 16%
-  static const accentSoftLight = Color(0xFFDFF2EF);
+  static const scrimLight = Color(0x590A101A); // 35%
+  static const skeletonDark = Color(0x12F1F5F9); // 7%
+  static const skeletonLight = Color(0x101E3353); // 6%
+  static const accentSoftDark = Color(0xFF1D2645); // 行动柔光面
+  static const accentSoftLight = Color(0xFFEBF0FF);
+
+  /// 按压叠色沿用 Prism 前的取值：底栏按压高光直接吃这一档，而底栏冻结
+  /// （ADR 0023 S18.3），所以不能跟着 Prism 的中性色一起改。
   static const pressOverlayDark = Color(0x0AF2F4F7); // 4%
   static const pressOverlayLight = Color(0x0F0E1319); // 6%
-  static const accentFocus = Color(0x990E7C7B); // 60%
+
+  /// V04 普通卡片阴影。
+  static const cardShadowLight = Color(0x080D1224);
+  static const cardShadowDark = Color(0x38000000);
 
   /// 液态玻璃底栏（ADR 0013，2026-11-18 按「液态玻璃再透一层」重定）。
   ///
@@ -132,6 +152,12 @@ abstract final class MileafPalette {
   static const navigationLabelLight = Color(0xFF3A444E);
   static const navigationLabelDark = Color(0xFFC9D3DD);
 
+  /// 底栏选中镜片描边：ADR 0023 S18.3 冻结，值与 Prism 前的 line/lineStrong
+  /// 逐值相同。Prism 把 [lineLight]/[lineDark] 换成冷蓝档后，底栏若继续读
+  /// 共享描边就会被间接改色，故单列一档只服务底栏。
+  static const navigationBorderLight = Color(0x1A0E1319); // 10%
+  static const navigationBorderDark = Color(0x24F2F4F7); // 14%
+
   /// 浅色玻璃压在亮内容上：白色边线在浅底上等于没有边界，所以下半圈改用
   /// 石墨（折射收暗），只有顶边还是受光的高光。
   static const glassRimLightTop = Color(0xF2FFFFFF); // 95%
@@ -161,92 +187,156 @@ abstract final class MileafPalette {
 class MileafHueRamp {
   const MileafHueRamp._({
     required this.marker,
+    required this.heroAccentLight,
+    required this.heroAccentDark,
     required this.graphicLight,
     required this.textLight,
-    required this.foregroundDark,
+    required this.graphicDark,
+    required this.textDark,
     required this.cardLight,
     required this.focusLight,
     required this.cardDark,
     required this.focusDark,
+    required this.trackLight,
+    required this.trackDark,
   });
 
   final Color marker;
+  final Color heroAccentLight;
+  final Color heroAccentDark;
   final Color graphicLight;
   final Color textLight;
-  final Color foregroundDark;
+  final Color graphicDark;
+  final Color textDark;
   final Color cardLight;
   final Color focusLight;
   final Color cardDark;
   final Color focusDark;
+  final Color trackLight;
+  final Color trackDark;
 
-  /// Secondary AC/DC series on the mint chart and its matching legend.
-  static const mintSeriesLight = Color(0xFF194C3F);
-  static const mintSeriesDark = Color(0xFF62B59D);
+  /// Secondary AC/DC series on the energy chart and its matching legend.
+  static const mintSeriesLight = Color(0xFF045E42);
 
+  static const mintSeriesDark = Color(0xFF00A870);
+
+  /// Journey：行程、里程与驾驶。
   static const sky = MileafHueRamp._(
-    marker: Color(0xFF95CAEA),
-    graphicLight: Color(0xFF346C90),
-    textLight: Color(0xFF205678),
-    foregroundDark: Color(0xFFA9DAF7),
-    cardLight: Color(0xFFECF6FC),
-    focusLight: Color(0xFFCDE8F8),
-    cardDark: Color(0xFF1C2B38),
-    focusDark: Color(0xFF263C4D),
+    marker: Color(0xFF7DD3FC),
+    graphicLight: Color(0xFF0C7CE8),
+    textLight: Color(0xFF0558B8),
+    graphicDark: Color(0xFF38C0FF),
+    textDark: Color(0xFF70D4FF),
+    cardLight: Color(0xFFE6F2FF),
+    focusLight: Color(0xFF0A61DC),
+    cardDark: Color(0xFF112542),
+    focusDark: Color(0xFF123B8A),
+    heroAccentLight: Color(0xFFA6DCFF),
+    heroAccentDark: Color(0xFF7AD6FF),
+    trackLight: Color(0xFFBFDCF2),
+    trackDark: Color(0xFF1E3B55),
   );
 
+  /// Energy：电量、电池与充电。
   static const mint = MileafHueRamp._(
-    marker: Color(0xFF9AF1CD),
-    graphicLight: Color(0xFF23715D),
-    textLight: Color(0xFF215F50),
-    foregroundDark: Color(0xFFA0EDD0),
-    cardLight: Color(0xFFE8F9F1),
-    focusLight: Color(0xFFC6F4E0),
-    cardDark: Color(0xFF192D29),
-    focusDark: Color(0xFF203B34),
+    marker: Color(0xFF6EE7B7),
+    graphicLight: Color(0xFF009665),
+    textLight: Color(0xFF046E4D),
+    graphicDark: Color(0xFF2BE3A0),
+    textDark: Color(0xFF5FF0BA),
+    cardLight: Color(0xFFE3F9F0),
+    focusLight: Color(0xFF067557),
+    cardDark: Color(0xFF0E2C25),
+    focusDark: Color(0xFF0A4D3C),
+    heroAccentLight: Color(0xFF80FAD0),
+    heroAccentDark: Color(0xFF52F2B8),
+    trackLight: Color(0xFFB9E6D5),
+    trackDark: Color(0xFF245545),
   );
 
+  /// Efficiency：电耗与能效。
   static const teal = MileafHueRamp._(
-    marker: MileafPalette.brand,
-    graphicLight: MileafPalette.brand,
-    textLight: MileafPalette.brandStrongLight,
-    foregroundDark: MileafPalette.brandForegroundDark,
-    cardLight: Color(0xFFE9F4F3),
-    focusLight: Color(0xFFD4EEEB),
-    cardDark: Color(0xFF1B292C),
-    focusDark: Color(0xFF223639),
+    marker: Color(0xFF76E1DD),
+    graphicLight: Color(0xFF008C9C),
+    textLight: Color(0xFF046B78),
+    graphicDark: Color(0xFF34DCEB),
+    textDark: Color(0xFF6EEBF5),
+    cardLight: Color(0xFFE0F6F9),
+    focusLight: Color(0xFF056F7D),
+    cardDark: Color(0xFF0E2B33),
+    focusDark: Color(0xFF0B4954),
+    heroAccentLight: Color(0xFF8DF0FA),
+    heroAccentDark: Color(0xFF6EF0FA),
+    trackLight: Color(0xFFB3DEDB),
+    trackDark: Color(0xFF1B4A4C),
   );
 
+  /// Cost：账目、金额与费用。
   static const coral = MileafHueRamp._(
-    marker: Color(0xFFF65A49),
-    graphicLight: Color(0xFFAD3B31),
-    textLight: Color(0xFF9D3428),
-    foregroundDark: Color(0xFFFFA89D),
-    cardLight: Color(0xFFFFF0EC),
-    focusLight: Color(0xFFFFE6E0),
-    cardDark: Color(0xFF35262A),
-    focusDark: Color(0xFF453038),
+    marker: Color(0xFFFDBA74),
+    graphicLight: Color(0xFFDF4824),
+    textLight: Color(0xFFB83616),
+    graphicDark: Color(0xFFFF7657),
+    textDark: Color(0xFFFF9A82),
+    cardLight: Color(0xFFFFECE6),
+    focusLight: Color(0xFFC2391A),
+    cardDark: Color(0xFF311819),
+    focusDark: Color(0xFF7A241E),
+    heroAccentLight: Color(0xFFFFD0C2),
+    heroAccentDark: Color(0xFFFFA894),
+    trackLight: Color(0xFFF6D5BE),
+    trackDark: Color(0xFF4A3324),
   );
 
+  /// Rhythm：时间、规律与节奏。
   static const plum = MileafHueRamp._(
-    marker: Color(0xFF4B1D3F),
-    graphicLight: Color(0xFF7D486C),
-    textLight: Color(0xFF4B1D3F),
-    foregroundDark: Color(0xFFE4BCD8),
-    cardLight: Color(0xFFF3EAF1),
-    focusLight: Color(0xFFEDE0EB),
-    cardDark: Color(0xFF2C2330),
-    focusDark: Color(0xFF382B3C),
+    marker: Color(0xFFC3A6FF),
+    graphicLight: Color(0xFF6E44F5),
+    textLight: Color(0xFF532EC9),
+    graphicDark: Color(0xFFA685FF),
+    textDark: Color(0xFFC4ADFF),
+    cardLight: Color(0xFFEFEAFF),
+    focusLight: Color(0xFF5B37D6),
+    cardDark: Color(0xFF211A3D),
+    focusDark: Color(0xFF3B2485),
+    heroAccentLight: Color(0xFFD2C2FF),
+    heroAccentDark: Color(0xFFCCB8FF),
+    trackLight: Color(0xFFD8CBFA),
+    trackDark: Color(0xFF3F3560),
   );
 
+  /// Neutral：长期观察与背景（中性灰蓝）。
   static const mutedPlum = MileafHueRamp._(
-    marker: Color(0xFF4B1D3F),
-    graphicLight: Color(0xFF7D486C),
-    textLight: Color(0xFF4B1D3F),
-    foregroundDark: Color(0xFFE4BCD8),
-    cardLight: Color(0xFFF2EDF2),
-    focusLight: Color(0xFFEDE0EB),
-    cardDark: Color(0xFF27232B),
-    focusDark: Color(0xFF342A35),
+    marker: Color(0xFF94A3B8),
+    graphicLight: Color(0xFF546078),
+    textLight: Color(0xFF414B61),
+    graphicDark: Color(0xFF94A1BA),
+    textDark: Color(0xFFB9C3D8),
+    cardLight: Color(0xFFECEFF5),
+    focusLight: Color(0xFF3E485C),
+    cardDark: Color(0xFF1C202C),
+    focusDark: Color(0xFF262D3D),
+    heroAccentLight: Color(0xFFCBD3E6),
+    heroAccentDark: Color(0xFFCBD5E8),
+    trackLight: Color(0xFFD8E0EA),
+    trackDark: Color(0xFF2B3646),
+  );
+
+  /// Climate：温度与环境。
+  static const sand = MileafHueRamp._(
+    marker: Color(0xFFFCD34D),
+    graphicLight: Color(0xFFC76B00),
+    textLight: Color(0xFF944D00),
+    graphicDark: Color(0xFFFFC445),
+    textDark: Color(0xFFFFD87A),
+    cardLight: Color(0xFFFEF4DC),
+    focusLight: Color(0xFF9C5100),
+    cardDark: Color(0xFF2D2211),
+    focusDark: Color(0xFF613B0C),
+    heroAccentLight: Color(0xFFFFE199),
+    heroAccentDark: Color(0xFFFFE08F),
+    trackLight: Color(0xFFEBDBB4),
+    trackDark: Color(0xFF43371F),
   );
 }
 
@@ -256,10 +346,12 @@ abstract final class MileafSpace {
 
   static const inline2 = 2.0;
   static const row14 = 14.0;
-  static const section = 32.0;
 
-  /// R24 规范间距集合：页面只使用这些有名档位（2 只用于基线微调并注释原因）。
-  static const canonical = <double>[2, 4, 8, 12, 16, 20, 24, 32];
+  /// Prism（ADR 0023 spec S04.1）：区块之间 16–24，取 24。
+  static const section = 24.0;
+
+  /// Prism spec S04.1 间距刻度：页面只使用这些有名档位（2 只用于基线微调并注释原因）。
+  static const canonical = <double>[2, 4, 8, 12, 16, 20, 24, 32, 40, 48];
 
   static const s4 = 4.0;
   static const s8 = 8.0;
@@ -268,10 +360,12 @@ abstract final class MileafSpace {
   static const s20 = 20.0;
   static const s24 = 24.0;
   static const s32 = 32.0;
+  static const s40 = 40.0;
+  static const s48 = 48.0;
 
   /// Fixed structural measurements from the spec.
   static const heroTop = 16.0;
-  static const heroBottom = 18.0;
+  static const heroBottom = 16.0;
 
   /// Generic list row floor (R05); rows that render as inputs use
   /// [inputMinHeight] instead. P16's vehicle-row floor of 56 stays satisfied.
@@ -284,6 +378,9 @@ abstract final class MileafSpace {
   static const navHeight = 64.0;
   static const primaryButtonHeight = 48.0;
   static const rhythmHeight = 88.0;
+
+  /// Prism 原型根页柱图的绘图区高（含 X 轴与读数行共约 124）；宽屏另升档。
+  static const rootChartHeight = 92.0;
   static const chartHeight = 160.0;
   static const detailChartHeight = 200.0;
   static const chartHeightWide = 160.0;
@@ -291,6 +388,16 @@ abstract final class MileafSpace {
   /// hero card geometry (Spec §5.1): card outer margin and fixed inner pad.
   static const cardInset = 12.0;
   static const cardPad = 16.0;
+
+  /// Prism 控件与图形尺寸（ADR 0023 spec S04.1 / S08）。
+  static const segmentHeight = 40.0;
+  static const segmentInset = 3.0;
+  static const topCapsuleHeight = 36.0;
+  static const refreshSize = 40.0;
+  static const iconBase = 32.0;
+  static const ringDiameter = 92.0;
+  static const ringStroke = 7.5;
+  static const socBarHeight = 8.0;
 }
 
 /// R24 形状语言：内容容器用圆角矩形（半径用既有 [MileafRadius.lg]，
@@ -311,6 +418,10 @@ abstract final class MileafStroke {
 
   /// 发丝线宽：BorderSide 的 width 取 0（一物理像素）。
   static const hairline = 0.0;
+
+  /// 绘制用发丝厚度：Container / SizedBox 单边分隔线取 0.5pt（2x 屏为 1 物理
+  /// 像素）。BorderSide 仍用 [hairline]（width 0 随 dpr 自适应）。
+  static const painted = 0.5;
 }
 
 abstract final class MileafRadius {
@@ -322,15 +433,23 @@ abstract final class MileafRadius {
   static const sm = 10.0;
   static const md = 12.0;
   static const lg = 20.0;
-  static const surface = 24.0;
+  static const surface = 22.0;
   static const sheet = 28.0;
   static const full = 999.0;
+
+  /// Prism：主卡 22、普通卡 20、嵌套 12–16、标签 8、图标底座 11。
+  static const card = 22.0;
+  static const iconBase = 11.0;
+  static const tag = 8.0;
 
   static const xsAll = BorderRadius.all(Radius.circular(xs));
   static const smAll = BorderRadius.all(Radius.circular(sm));
   static const mdAll = BorderRadius.all(Radius.circular(md));
   static const lgAll = BorderRadius.all(Radius.circular(lg));
   static const surfaceAll = BorderRadius.all(Radius.circular(surface));
+  static const cardAll = BorderRadius.all(Radius.circular(card));
+  static const iconBaseAll = BorderRadius.all(Radius.circular(iconBase));
+  static const tagAll = BorderRadius.all(Radius.circular(tag));
   static const lgTop = BorderRadius.vertical(top: Radius.circular(lg));
   static const sheetTop = BorderRadius.vertical(top: Radius.circular(sheet));
   static const fullAll = BorderRadius.all(Radius.circular(full));
@@ -390,6 +509,43 @@ abstract final class MileafDurations {
 /// Only two shadow levels exist: sheet/overlay and toast.
 abstract final class MileafElevation {
   const MileafElevation._();
+
+  static const cardLight = [
+    BoxShadow(
+      color: MileafPalette.cardShadowLight,
+      offset: Offset(0, 2),
+      blurRadius: 10,
+    ),
+  ];
+  static const cardDark = [
+    BoxShadow(
+      color: MileafPalette.cardShadowDark,
+      offset: Offset(0, 4),
+      blurRadius: 14,
+    ),
+  ];
+  static const focusLight = [
+    BoxShadow(
+      color: Color(0x240D1224),
+      offset: Offset(0, 8),
+      blurRadius: 20,
+      spreadRadius: -6,
+    ),
+  ];
+  static const focusDark = [
+    BoxShadow(
+      color: Color(0x55000000),
+      offset: Offset(0, 8),
+      blurRadius: 22,
+      spreadRadius: -6,
+    ),
+  ];
+  static const lens = [
+    BoxShadow(color: Color(0x0C0D1224), offset: Offset(0, 2), blurRadius: 8),
+  ];
+  static const segment = [
+    BoxShadow(color: Color(0x180D1224), offset: Offset(0, 1), blurRadius: 4),
+  ];
 
   static const controlGlassLight = [
     BoxShadow(color: Color(0x170E1319), offset: Offset(0, 3), blurRadius: 12),
@@ -468,6 +624,7 @@ abstract final class MileafMaterialMetrics {
   /// 36σ 时 64 高的胶囊里只剩一片平涂（「毛玻璃不像」的直接原因）；22σ 仍读
   /// 不出字，但块面的走向还在，透出来的是「隐约的内容」而不是一层灰纱。过饱和
   /// 取 1.5：品牌蓝仍是栏上唯一的信号色（1.8 会把整条栏染蓝，见实施记录 §7.3 第 6 条）。
+  static const lensBlur = 18.0;
   static const glassBlur = 22.0;
   static const glassSaturation = 1.5;
   static const controlGlassOpacity = .90;
@@ -521,22 +678,30 @@ abstract final class MileafMaterialMetrics {
 abstract final class MileafType {
   const MileafType._();
 
-  static const displaySize = 40.0;
-  static const displayHeight = 46.0;
-  static const displayTracking = -0.02;
+  /// Prism §5.5：大型核心指标 36。
+  static const displaySize = 36.0;
+  static const displayHeight = 42.0;
+  static const displayTracking = -0.025;
+
+  /// Prism §5.5：概览核心续航 44（全应用最大读数）。
+  static const rangeSize = 44.0;
+  static const rangeHeight = 50.0;
+  static const rangeTracking = -0.03;
 
   static const metricLgSize = 32.0;
   static const metricLgHeight = 38.0;
   static const metricLgTracking = -0.02;
 
-  static const metricMdSize = 24.0;
-  static const metricMdHeight = 30.0;
-  static const metricMdTracking = -0.02;
+  /// Prism §5.5：专题主要数据 21。
+  static const metricMdSize = 21.0;
+  static const metricMdHeight = 27.0;
+  static const metricMdTracking = -0.01;
 
   /// R22 角色表（PD04，ADR0014）：根页标题展开态。迁移来源：pageTitle 28/34。
-  static const largeTitleSize = 34.0;
-  static const largeTitleHeight = 41.0;
-  static const largeTitleTracking = 0.0;
+  /// Prism §5.5：根页面标题 32。
+  static const largeTitleSize = 32.0;
+  static const largeTitleHeight = 38.0;
+  static const largeTitleTracking = -0.01;
 
   /// R22：卡片外区块标题、详情身份标题、整页空状态标题。
   /// 迁移来源：title 20/28 的区块、身份、空状态用法。
@@ -552,8 +717,9 @@ abstract final class MileafType {
 
   /// R22：三列网格与详情关键值行、记录尾值、详情与专题读数头。
   /// 迁移来源：metricMd 在三列与记录处的用法。
-  static const metricSmSize = 20.0;
-  static const metricSmHeight = 26.0;
+  /// Prism §5.5：三列指标 19。
+  static const metricSmSize = 19.0;
+  static const metricSmHeight = 25.0;
   static const metricSmTracking = -0.01;
 
   /// R22：字段名、元信息、图例、单位、读数上下文；分组标题用 500 变体。
@@ -563,8 +729,9 @@ abstract final class MileafType {
   static const subheadlineTracking = 0.0;
 
   /// R22：分段、次按钮、小胶囊、下拉；选中态 600。迁移来源：label 的控件用法。
-  static const controlSize = 15.0;
-  static const controlHeight = 21.0;
+  /// Prism §5.5：操作按钮与分段文字 14。
+  static const controlSize = 14.0;
+  static const controlHeight = 20.0;
   static const controlTracking = 0.0;
 
   /// R22：限定语、脚注、更新时间、分组脚注、页尾。迁移来源：micro 12/18。
@@ -608,6 +775,8 @@ abstract final class MileafIconMetrics {
 
   static const grid = 24.0;
   static const stroke = 1.5;
+  static const controlStroke = 1.75;
+  static const badge = 19.0;
 
   /// back 字形可见笔画的前缘（24 网格格数）：尖点 9.4 − 描边半径 1.5/2。
   ///
@@ -618,6 +787,8 @@ abstract final class MileafIconMetrics {
   static const inline = 16.0;
   static const nav = 20.0;
   static const header = 24.0;
+  static const cardIcon = 20.0;
+  static const stateIcon = 22.0;
   static const brandDefault = 19.0;
   static const brandMin = 18.0;
   static const brandDotDiameter = 2.7;
@@ -658,11 +829,13 @@ abstract final class MileafChartMetrics {
   /// A real zero under a bar: a dot on the baseline, never a sliver of volume.
   static const zeroDot = 1.5;
 
-  /// 柱宽 12 → 16（ADR 0017 / CL53.1）：柱是页面上数量最多的彩色面，
-  /// 面积翻倍比换色更能读成「更鲜明」。
-  static const barMaxWidth = 16.0;
+  /// 柱宽 16 → 10（Prism §5.13）：原型是细柱 + 明确的柱间距，读数靠选中
+  /// 状态与坐标轴承担，不靠柱面积。细柱也避免少柱区间（近 7 天）显得笨重。
+  static const barMaxWidth = 10.0;
   static const barSlotCoverage = .6;
-  static const barRadius = 2.0;
+
+  /// Prism §5.13：柱状图自然圆角。
+  static const barRadius = 4.0;
   static const axisLabelSize = 12.0;
   static const referenceDash = <double>[4, 4];
   static const yTicks = 3;
@@ -672,13 +845,16 @@ abstract final class MileafChartMetrics {
 abstract final class MileafBatteryMetrics {
   const MileafBatteryMetrics._();
 
-  static const size = 88.0;
-  static const largeTextSize = 72.0;
+  /// Prism S07.3：环直径 92（与 [MileafSpace.ringDiameter] 同一来源）。
+  static const size = MileafSpace.ringDiameter;
+  static const largeTextSize = size;
   static const stroke = 2.5;
+  static const heroRadius = 40.5;
+  static const heroTrackLight = .16;
+  static const heroTrackDark = .20;
   static const instrumentStroke = 4.0;
-  static const trackOpacity = .10;
-  static const valueSize = 22.0;
-  static const valueHeight = 24.0;
+  static const valueSize = 25.0;
+  static const valueHeight = 30.0;
 }
 
 /// Share ring geometry from Spec `charging-method-share-ring` §5.2 / §10.1.

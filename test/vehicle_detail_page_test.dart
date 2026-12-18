@@ -8,6 +8,7 @@ import 'package:mileaf/src/copy/messages.dart' as messages;
 import 'package:mileaf/src/copy/vehicle_detail.dart' as copy;
 import 'package:mileaf/src/environment_history_chart.dart';
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/semantic.dart';
 import 'package:mileaf/src/overview_contract.g.dart' as dto;
 
 import 'support/owner_fixtures.dart';
@@ -81,13 +82,26 @@ void main() {
       findsOneWidget,
     );
     expect(_in('vehicle-detail-summary', find.text('充电中')), findsOneWidget);
-    expect(_in('vehicle-detail-summary', find.text('68 %')), findsOneWidget);
+    expect(_in('vehicle-detail-summary', find.text('68%')), findsOneWidget);
     expect(_in('vehicle-detail-summary', find.text('320 km')), findsOneWidget);
     expect(_in('vehicle-detail-summary', find.text('额定续航')), findsOneWidget);
     expect(
       _in('vehicle-detail-summary', find.text('10,020 km')),
       findsOneWidget,
     );
+    final metrics = tester
+        .widgetList<MetricColumn>(
+          find.descendant(
+            of: find.byKey(const ValueKey('vehicle-detail-summary')),
+            matching: find.byType(MetricColumn),
+          ),
+        )
+        .toList();
+    expect(metrics.map((metric) => metric.hue), [
+      MileafDataDomain.energy.hue,
+      MileafDataDomain.energy.hue,
+      MileafDataDomain.dwell.hue,
+    ]);
     expect(
       _in('vehicle-detail-summary', find.text('记录时间 3月15日 11:55')),
       findsOneWidget,

@@ -64,7 +64,7 @@ class BatteryHistoryChart extends StatelessWidget {
     final domain = batteryValueDomain(series);
     final labels = batteryAxisLabels(domain);
     final axisPad = historyAxisPad(labels, axisStyle, scaler);
-    final line = MileafDataDomain.energy.strong(colors);
+    final line = MileafDataDomain.energy.solid(colors);
     final selectedIndex = nearestSampleIndex(series.samples, selectedAt);
     final previous = previousReadableIndex(series.samples, selectedIndex);
     final next = nextReadableIndex(series.samples, selectedIndex);
@@ -379,19 +379,22 @@ class _BatteryHistoryPainter extends CustomPainter {
         Offset(x, plot.top),
         Offset(x, plot.bottom),
         Paint()
-          ..color = colors.textFaint
+          ..color = colors.accent
           ..strokeWidth = MileafChartGrammar.selectionLine,
       );
       final y = yOf(sample.value!);
       canvas.drawCircle(
         Offset(x, y),
-        MileafChartMetrics.currentPoint + MileafChartMetrics.currentRing,
+        MileafChartGrammar.selectionDot + MileafChartGrammar.selectionRing,
         Paint()..color = colors.surface,
       );
       canvas.drawCircle(
         Offset(x, y),
-        MileafChartMetrics.currentPoint,
-        Paint()..color = line,
+        MileafChartGrammar.selectionDot,
+        Paint()
+          ..color = colors.accent
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = MileafChartGrammar.selectionRing,
       );
     }
 

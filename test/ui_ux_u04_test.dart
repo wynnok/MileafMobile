@@ -126,15 +126,26 @@ void main() {
           monthTrend(firstDistance: reference ? 20 : 30.5),
         );
       }, briefing: true);
-      // P01/R29：读值第三行把参照区间与差值写成一句（CP03 多/少 + CP04 DF3）。
+      // Prism S05.4：读数头收成「日期 值」单行，参照区间与差值改由读数
+      // live region（读屏唯一朗读源）承载。断言参照区间、取值与差值（CP03
+      // 多/少 + CP04 DF3）仍在朗读句中成对出现，而非只剩主值。
       await tester.scrollUntilVisible(
-        find.textContaining('多 10.5 km').hitTestable(),
-        200,
+        find.byKey(const ValueKey('chart-readout-live')).first,
+        150,
       );
+      final liveLabels = tester
+          .widgetList<Semantics>(
+            find.byKey(const ValueKey('chart-readout-live')),
+          )
+          .map((w) => w.properties.label ?? '')
+          .toList();
+      expect(liveLabels, isNotEmpty, reason: '读数 live region 应存在');
       expect(
-        find.text('上月同期 2月1日–15日 20 km，多 10.5 km'),
-        findsOneWidget,
-        reason: '参照行的区间与取值仍在同一行成对出现',
+        liveLabels.any(
+          (l) => l.contains('2月1日\u201315日 20 km') && l.contains('多 10.5 km'),
+        ),
+        isTrue,
+        reason: '读数朗读句成对写明参照区间/取值与差值',
       );
     },
   );

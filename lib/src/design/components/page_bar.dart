@@ -25,7 +25,7 @@ class MileafNavigationMenuEntry {
 
 /// Shared secondary navigation for routes and embedded statistics topics.
 ///
-/// R26：标题 headline、返回图标用自绘图标集、尾部最多一个可见操作，第二个
+/// R26 / Prism S05.5：标题 `title2`（22/600）、返回图标用自绘图标集、尾部最多一个可见操作，第二个
 /// 操作进「更多」菜单（[MileafNavigationMenuEntry]）。
 class MileafNavigationRow extends StatelessWidget {
   const MileafNavigationRow({
@@ -73,7 +73,7 @@ class MileafNavigationRow extends StatelessWidget {
                       0,
                     ),
                     child: DefaultTextStyle(
-                      style: context.type.headline.copyWith(
+                      style: context.type.title2.copyWith(
                         color: context.colors.text,
                       ),
                       child: title,
@@ -116,7 +116,7 @@ AppBar mileafPageBar(
   );
   final painter =
       TextPainter(
-        text: TextSpan(text: title.data, style: context.type.headline),
+        text: TextSpan(text: title.data, style: context.type.title2),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout(
@@ -142,7 +142,7 @@ AppBar mileafPageBar(
     automaticallyImplyLeading: false,
     titleSpacing: 0,
     toolbarHeight: height,
-    // R26：二级导航内容经过时使用磨砂材质；未滚过时与 canvas 同底（实色路径），
+    // R26：二级导航内容经过时使用 surface 实底；未滚过时与 canvas 同底（实色路径），
     // 因此静止态的观感与既有页面一致。
     backgroundColor: Colors.transparent,
     surfaceTintColor: Colors.transparent,
@@ -369,7 +369,7 @@ class _MileafMenuCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final radius = BorderRadius.circular(_menuRadius);
-    return MileafGlassSurface.control(
+    return MileafControlLens(
       borderRadius: radius,
       child: Material(
         type: MaterialType.transparency,
@@ -415,9 +415,7 @@ class _MileafMenuCard extends StatelessWidget {
   }
 }
 
-/// R26：二级导航的磨砂底层。Scaffold 已装 ScrollNotificationObserver，这里
-/// 沿用 AppBar 的判据（滚动越过顶部）决定是否换成磨砂；未滚过时就是 canvas
-/// 实色，静止观感与既有页面一致（R24：贴在内容上的导航不投阴影）。
+/// 二级导航滚过顶部时从 canvas 切到 surface。
 class _SecondaryChrome extends StatefulWidget {
   const _SecondaryChrome();
 
@@ -462,8 +460,8 @@ class _SecondaryChromeState extends State<_SecondaryChrome> {
           child: NavigationMaterial(
             style: NavigationMaterialStyle.chrome,
             borderRadius: BorderRadius.zero,
-            forceSolid: !_scrolledUnder,
-            solidColor: colors.canvas,
+            forceSolid: true,
+            solidColor: _scrolledUnder ? colors.surface : colors.canvas,
             elevated: false,
             child: const SizedBox.expand(),
           ),

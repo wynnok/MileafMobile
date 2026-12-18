@@ -9,13 +9,12 @@ import '../tokens.dart';
 import '../typography.dart';
 import 'button.dart' show MileafControlMetrics;
 import 'chip.dart';
-import 'glass_surface.dart';
 
 /// 共享胶囊轨道。紧凑期间贴住内容，指标组占满可用宽度。
 ///
 /// R27 折行规则：一行放不下时在自身区域内折行，每行至多 3 项（4 项 2+2，
 /// 5 项 3+2）；320 宽或大字时四项 2×2；仍放不下时单列。轨道视觉高 40、选中底
-/// 36，命中区按平台触控尺寸透明扩展。
+/// 34，命中区按平台触控尺寸透明扩展。
 ///
 /// 形状按行数分档（R24/CL21 的推导，规范尚未单独立条）：**单行**是一颗控件，
 /// 轨道与选中底都取胶囊；**折行后**轨道包住多行分段，已经是内容容器，轨道退回
@@ -30,8 +29,9 @@ class ChipRow extends StatelessWidget {
     this.moreThanTwoRows,
   });
 
-  /// 轨道水平内边距：轨道 40 包住选中底 36，上下左右各留 2。
-  static const trackInset = MileafSpace.inline2;
+  /// 轨道水平内边距：轨道 40 包住选中底 34，上下左右各留 3。
+  /// Prism S08.2：分段控件内部边距 3（[MileafSpace.segmentInset]）。
+  static const trackInset = MileafSpace.segmentInset;
 
   final List<StatusChip> children;
   final WrapCrossAlignment alignment;
@@ -89,7 +89,7 @@ class ChipRow extends StatelessWidget {
                 Positioned(
                   left: 0,
                   right: 0,
-                  // 轨道从首行胶囊上沿再让出 2：多行时也包住全部行。
+                  // 轨道从首行胶囊上沿再让出 3：多行时也包住全部行。
                   top:
                       (metrics.cellHeight - metrics.capsuleHeight) / 2 -
                       trackInset,
@@ -142,16 +142,24 @@ class ChipRow extends StatelessWidget {
                             colors,
                           ),
                         ),
-                        foregroundDecoration: BoxDecoration(
-                          borderRadius: MileafRadius.fullAll,
-                          border: Border.all(
-                            color: colors.segmentBorder,
-                            width: MileafStroke.hairline,
+                        // Prism S08.2：浅色选中胶囊是纯白面 + 极轻投影，不描边；
+                        // 深色胶囊与轨道明度接近，保留 0.5 细边区分边界。
+                        foregroundDecoration: colors.isDark
+                            ? BoxDecoration(
+                                borderRadius: MileafRadius.fullAll,
+                                border: Border.all(
+                                  color: colors.segmentBorder,
+                                  width: MileafStroke.painted,
+                                ),
+                              )
+                            : null,
+                        // Prism S08.2：选中胶囊是纯色面 + 极轻投影，不叠玻璃
+                        // 边缘（玻璃 rim 在浅色下会读成一圈蓝灰描边）。
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.segmentSelected,
+                            borderRadius: MileafRadius.fullAll,
                           ),
-                        ),
-                        child: MileafGlassSurface.tinted(
-                          color: colors.segmentSelected,
-                          borderRadius: MileafRadius.fullAll,
                           child: const SizedBox.expand(),
                         ),
                       ),

@@ -9,7 +9,8 @@ import 'package:http/testing.dart';
 import 'package:mileaf/src/charging_page.dart';
 import 'package:mileaf/src/design/components/components.dart';
 
-import 'charging_test.dart' show app, chargingFixture, initial, jsonResponse;
+import 'charging_test.dart'
+    show openChargingNote, app, chargingFixture, initial, jsonResponse;
 import 'overview_test.dart' show background, foreground;
 
 Map<String, dynamic> chargingStatsV2() {
@@ -751,6 +752,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(navTab('充电'));
     await tester.pumpAndSettle();
+    await openChargingNote(tester, '来源与生成时间');
     expect(find.textContaining('当前站点暂不支持扩展充电数据'), findsOneWidget);
     expect(find.byKey(const Key('charging-search')), findsNothing);
     expect(
@@ -1092,11 +1094,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.byKey(const ValueKey('charge-9')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('当前站点暂不支持扩展充电数据').hitTestable(),
-      -200,
-      scrollable: find.byType(Scrollable).first,
-    );
+
+    await openChargingNote(tester, '来源与生成时间');
     expect(find.textContaining('当前站点暂不支持扩展充电数据'), findsOneWidget);
   });
 

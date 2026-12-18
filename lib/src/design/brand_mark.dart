@@ -14,9 +14,10 @@ class BrandMark extends StatelessWidget {
     super.key,
     this.size = MileafIconMetrics.brandDefault,
     this.color,
-    this.semanticLabel = '行笺',
+    this.semanticLabel = productName,
   });
 
+  static const productName = '行笺';
   final double size;
   final Color? color;
   final String? semanticLabel;
@@ -109,7 +110,7 @@ class MileafWordmark extends StatelessWidget {
       children: [
         BrandMark(size: markSize, color: resolved, semanticLabel: null),
         const SizedBox(width: MileafBrand.gap),
-        Text('行笺', style: word),
+        Text(BrandMark.productName, style: word),
         if (showLatin) ...[
           const SizedBox(width: MileafBrand.latinGap),
           Text('MILEAF', style: latin),

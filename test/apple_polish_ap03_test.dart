@@ -4,6 +4,7 @@
 // 组件图板与正式渲染见 test/apple_polish_ap03_render_test.dart（交付手册 §5）。
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:mileaf/src/design/layout.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mileaf/src/design/components/components.dart';
@@ -157,7 +158,10 @@ void main() {
         ),
       );
       final track = find.byKey(MileafChipKeys.track);
-      expect(tester.getSize(track).height, 40);
+      expect(
+        tester.getSize(track).height,
+        MileafControlMetrics.segmentTrackHeight,
+      );
       final trackDecoration =
           (tester.widget<Container>(track).decoration! as BoxDecoration);
       expect(trackDecoration.color, const MileafColors.dark().segmentTrack);
@@ -166,12 +170,32 @@ void main() {
         BorderRadius.all(Radius.circular(MileafRadius.full)),
       );
 
-      expect(tester.getSize(lens).height, 36);
+      // Prism S08.2：轨道 40 − 内部边距 3 × 2 = 选中片 34。
+      expect(
+        tester.getSize(lens).height,
+        MileafControlMetrics.segmentSelectedHeight,
+      );
+      expect(MileafControlMetrics.segmentSelectedHeight, 34);
       final lensDecoration =
           (tester.widget<Container>(lens).decoration! as BoxDecoration);
       expect(
         find.descendant(of: lens, matching: find.byType(MileafGlassSurface)),
+        findsNothing,
+        reason: 'Prism S05.4：选中胶囊是纯色面，不再叠玻璃描边',
+      );
+      expect(
+        find.descendant(
+          of: lens,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is BoxDecoration &&
+                (w.decoration as BoxDecoration).color ==
+                    const MileafColors.dark().segmentSelected,
+          ),
+        ),
         findsOneWidget,
+        reason: 'Prism S05.4：选中胶囊是纯色面（segmentSelected）',
       );
       expect(
         lensDecoration.borderRadius,
@@ -190,7 +214,7 @@ void main() {
       );
     });
 
-    testWidgets('选中底只在浅色加阴影（y1/blur3/黑 12%），深色无阴影', (tester) async {
+    testWidgets('选中底只在浅色加阴影（y1/blur4），深色无阴影', (tester) async {
       Widget row() => ChipRow(
         children: [
           StatusChip(label: '本月', onTap: () {}),
@@ -203,8 +227,8 @@ void main() {
       expect(decoration.boxShadow, isNotNull);
       final shadow = decoration.boxShadow!.single;
       expect(shadow.offset, const Offset(0, 1));
-      expect(shadow.blurRadius, 3);
-      expect((shadow.color.a * 100).round(), 12, reason: '黑色 12%');
+      expect(shadow.blurRadius, 4);
+      expect(shadow.color, const Color(0x180D1224));
 
       await pumpBoard(tester, row(), brightness: Brightness.dark);
       await tester.pumpAndSettle();
@@ -306,6 +330,7 @@ void main() {
               StatusChip(label: label, onTap: () {}),
           ],
         ),
+        width: 320,
       );
       final rects = [
         for (final label in ['近30天', '近7天', '自定义', '本月', '本年'])
@@ -342,14 +367,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('透明扩展满足命中：视觉 36 之外、命中 44 之内可点', (tester) async {
+    testWidgets('透明扩展满足命中：选中片之外、命中 44 之内可点', (tester) async {
       var taps = 0;
       await pumpBoard(tester, StatusChip(label: '近30天', onTap: () => taps++));
       final chip = tester.getRect(find.byType(StatusChip));
       expect(chip.height, MileafSpace.touch);
       expect(
         tester.getSize(find.byKey(MileafChipKeys.capsule('近30天'))).height,
-        36,
+        MileafControlMetrics.segmentSelectedHeight,
       );
       await tester.tapAt(chip.topLeft + const Offset(6, 1));
       await tester.tapAt(chip.bottomLeft + const Offset(6, -1));
@@ -379,7 +404,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('未选 control 500 textSecondary、选中 600 text', (tester) async {
+    testWidgets('未选 control 500 textSecondary、深色选中 600 text', (tester) async {
       await pumpBoard(
         tester,
         ChipRow(
@@ -421,6 +446,7 @@ void main() {
           isEnabled: true,
           hasSelectedState: true,
           isSelected: true,
+          hasTapAction: true,
         ),
       );
       await tester.tap(find.text('禁用'));
@@ -492,20 +518,20 @@ void main() {
     });
   });
 
-  group('R27 按钮（胶囊 50、文字按钮、危险操作、处理中）', () {
-    testWidgets('主按钮 50 高胶囊、headline 文字、品牌原色填充', (tester) async {
+  group('R27 按钮（胶囊 48、文字按钮、危险操作、处理中）', () {
+    testWidgets('主按钮 48 高胶囊、headline 文字、品牌原色填充', (tester) async {
       await pumpBoard(tester, MileafButton(label: '确认补录', onPressed: () {}));
       const colors = MileafColors.dark();
-      expect(tester.getSize(find.byType(MileafButton)).height, 50);
+      expect(tester.getSize(find.byType(MileafButton)).height, 48);
       final material = tester.widget<Material>(
         find
             .descendant(
               of: find.byType(MileafButton),
               matching: find.byType(Material),
             )
-            .first,
+            .last,
       );
-      expect(material.color, const Color(0xFF0E7C7B));
+      expect(material.color, colors.primaryAction);
       expect(material.borderRadius, BorderRadius.circular(MileafRadius.full));
       final text = tester.widget<Text>(find.text('确认补录')).style!;
       expect(text.fontSize, MileafType.headlineSize);
@@ -513,7 +539,7 @@ void main() {
       expect(text.color, colors.onPrimaryAction);
     });
 
-    testWidgets('次按钮 50 高、玻璃背板 + accentStrong control 文字', (tester) async {
+    testWidgets('次按钮 48 高、实色背板 + accentStrong control 文字', (tester) async {
       await pumpBoard(
         tester,
         MileafButton(
@@ -523,14 +549,14 @@ void main() {
         ),
       );
       const colors = MileafColors.dark();
-      expect(tester.getSize(find.byType(MileafButton)).height, 50);
-      expect(find.byType(MileafGlassSurface), findsOneWidget);
+      expect(tester.getSize(find.byType(MileafButton)).height, 48);
+      expect(find.byType(MileafGlassSurface), findsNothing);
       final text = tester.widget<Text>(find.text('取消')).style!;
       expect(text.fontSize, MileafType.controlSize);
       expect(text.color, colors.accentStrong);
     });
 
-    testWidgets('文字按钮 accentStrong body 400、命中不低于 44', (tester) async {
+    testWidgets('文字按钮 accentStrong control 500、命中不低于 44', (tester) async {
       var taps = 0;
       await pumpBoard(
         tester,
@@ -542,8 +568,8 @@ void main() {
       );
       const colors = MileafColors.dark();
       final text = tester.widget<Text>(find.text('查看全部')).style!;
-      expect(text.fontSize, MileafType.bodySize);
-      expect(text.fontWeight, FontWeight.w400);
+      expect(text.fontSize, MileafType.controlSize);
+      expect(text.fontWeight, FontWeight.w500);
       expect(text.color, colors.accentStrong);
       expect(
         tester.getSize(find.byType(MileafButton)).height,
@@ -615,6 +641,8 @@ void main() {
         MileafMotion.pressScale,
         reason: 'M01 胶囊按钮缩放到 0.97',
       );
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(tester.getRect(find.byType(InkWell)).height, 48);
       final overlay = tester.widget<MileafPressOverlay>(
         find.byType(MileafPressOverlay),
       );
@@ -707,7 +735,7 @@ void main() {
     });
   });
 
-  group('R27 图标圆钮（视觉 36、命中 44/48、图标 20）', () {
+  group('R27 图标圆钮（视觉 40、命中 44/48、图标 20）', () {
     testWidgets('视觉 36 圆、命中 44、图标 20', (tester) async {
       await pumpBoard(
         tester,
@@ -724,7 +752,11 @@ void main() {
             matching: find.byType(DecoratedBox),
           )
           .first;
-      expect(tester.getSize(visual), const Size(36, 36));
+      // Prism S08.4：圆形图标按钮视觉 40（刷新 40）。
+      expect(
+        tester.getSize(visual),
+        Size.square(MileafControlMetrics.iconVisual),
+      );
       expect(
         (tester.widget<DecoratedBox>(visual).decoration as BoxDecoration).shape,
         BoxShape.circle,
@@ -762,7 +794,7 @@ void main() {
           onPressed: () {},
         ),
       );
-      expect(find.byType(MileafGlassSurface), findsOneWidget);
+      expect(find.byType(MileafGlassSurface), findsNothing);
 
       await pumpBoard(
         tester,
@@ -783,7 +815,7 @@ void main() {
           onPressed: () {},
         ),
       );
-      expect(find.byType(MileafGlassSurface), findsOneWidget);
+      expect(find.byType(MileafGlassSurface), findsNothing);
       expect(
         tester.widget<MileafIcon>(find.byType(MileafIcon)).color,
         colors.accent,
@@ -833,7 +865,7 @@ void main() {
       expect(ring.top.color, colors.focusRing);
     });
 
-    testWidgets('按压覆盖层为 accentSoft，无涟漪', (tester) async {
+    testWidgets('按压覆盖层为 pressOverlay，无涟漪', (tester) async {
       await pumpBoard(
         tester,
         MileafIconButton(
@@ -846,7 +878,7 @@ void main() {
         tester
             .widget<MileafPressOverlay>(find.byType(MileafPressOverlay))
             .color,
-        const MileafColors.dark().accentSoft,
+        const MileafColors.dark().pressOverlay,
       );
       expect(
         tester
@@ -878,13 +910,25 @@ void main() {
           ],
         );
 
-    testWidgets('小胶囊高 32、受光胶囊、control 文字与向下箭头', (tester) async {
+    testWidgets('小胶囊实底高 32、平台命中、control 文字与向下箭头', (tester) async {
       await pumpBoard(tester, pullDown());
-      expect(tester.getSize(find.byType(MileafPullDown<String>)).height, 32);
-      final glass = tester.widget<MileafGlassSurface>(
-        find.byType(MileafGlassSurface),
+      final control = find.byType(MileafPullDown<String>);
+      expect(
+        tester.getSize(control).height,
+        MileafLayout.touchTarget(tester.element(control)),
       );
-      expect(glass.borderRadius, MileafRadius.fullAll);
+      expect(find.byType(MileafGlassSurface), findsNothing);
+      final face = find.descendant(
+        of: control,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is DecoratedBox &&
+              w.decoration is BoxDecoration &&
+              (w.decoration as BoxDecoration).borderRadius ==
+                  MileafRadius.fullAll,
+        ),
+      );
+      expect(tester.getSize(face.first).height, 32);
       final text = tester.widget<Text>(find.text('全部类型')).style!;
       expect(text.fontSize, MileafType.controlSize);
       expect(
@@ -902,11 +946,11 @@ void main() {
       expect(surface, findsOneWidget);
       expect(
         tester.widget(surface),
-        isA<MileafGlassSurface>(),
+        isA<MileafControlLens>(),
         reason: '菜单背板是共享玻璃，不是自绘的第三种材质',
       );
       expect(
-        tester.widget<MileafGlassSurface>(surface).borderRadius,
+        tester.widget<MileafControlLens>(surface).borderRadius,
         BorderRadius.circular(MileafControlMetrics.menuRadius),
       );
       expect(
@@ -1089,16 +1133,30 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('浮动样式：左右下各留 8、四角 28、玻璃背板', (tester) async {
+    testWidgets('浮动样式：左右下各留 8、四角 28、无玻璃实底', (tester) async {
       await open(tester, style: MileafSheetStyle.floating);
       final surface = find.byKey(const ValueKey('sheet-surface'));
       final rect = tester.getRect(surface);
       expect(rect.left, 8);
       expect(rect.right, 390 - 8);
       expect(rect.bottom, closeTo(844 - 8, .5));
+      final decoration =
+          tester.widget<DecoratedBox>(surface).decoration as BoxDecoration;
       expect(
-        tester.widget<MileafGlassSurface>(surface).borderRadius,
+        decoration.borderRadius,
         BorderRadius.circular(MileafRadius.sheet),
+      );
+      expect(decoration.color, const MileafColors.dark().surfaceRaised);
+      expect(
+        find.descendant(of: surface, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MileafSheetFrame),
+          matching: find.byType(MileafGlassSurface),
+        ),
+        findsNothing,
       );
       expect(find.text('选择车辆'), findsOneWidget);
     });
@@ -1135,7 +1193,7 @@ void main() {
     testWidgets('标题 headline 左对齐 + 关闭圆钮，内容单一滚动', (tester) async {
       await open(tester, style: MileafSheetStyle.edge);
       final title = tester.widget<Text>(find.text('选择车辆')).style!;
-      expect(title.fontSize, MileafType.headlineSize);
+      expect(title.fontSize, MileafType.title2Size);
       expect(title.fontWeight, FontWeight.w600);
       expect(find.byTooltip('关闭'), findsOneWidget);
       expect(

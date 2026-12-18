@@ -235,11 +235,11 @@ void main() {
         case 'topic-range':
           await tab('统计');
           await scrollAndTap('长期');
-          await scrollAndTap('展开长期续航');
         case 'topic-parking':
           await tab('统计');
           await scrollAndTap('长期');
-          await scrollAndTap('展开停放观察');
+          await tester.ensureVisible(find.text('停车电量变化'));
+          await tester.pumpAndSettle();
       }
     }
 

@@ -133,10 +133,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('charge-1')));
     await tester.pumpAndSettle();
     expect(find.text('充电详情'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('电量计量'), 180);
-    await tester.pumpAndSettle();
+    // Prism S13.3：电网用电留在摘要三格，充电明细表承接时长与币种。
     expect(find.text('电网用电'), findsOneWidget);
     expect(find.text('22.00 kWh'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('充电明细'), 180);
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(find.text('统计').last);

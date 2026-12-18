@@ -155,20 +155,34 @@ void main() {
       MileafCardEmphasis.focus,
     );
 
-    // CL13.2：身份块卡头不带前置图标——R24 要求标题与卡片外缘共享左线，
-    // 前置图标会把标题文字推离这条线（ui_ux_u09d/u09e 钉住该不变量）。
+    // Prism S05.4：只表达业务域的卡头才带 32 图标底座——驾驶趋势卡头
+    // 前置路线底座（journey 天蓝），名称与区间仍按剩余宽度排。
+    final header = find.descendant(
+      of: card,
+      matching: find.byType(MileafPeriodHeader),
+    );
+    expect(header, findsOneWidget);
+    final badge = tester.widget<MileafIconBadge>(
+      find.descendant(of: header, matching: find.byType(MileafIconBadge)),
+    );
+    expect(badge.icon, MileafIconName.route, reason: '卡头底座复述里程语义');
+    expect(badge.hue, journey);
     expect(
-      find.descendant(
-        of: find.byType(MileafPeriodHeader),
-        matching: find.byType(MileafIcon),
-      ),
-      findsNothing,
-      reason: '卡头不带图标，读数和图表维持同一识别语义',
+      tester
+          .widget<MileafIcon>(
+            find.descendant(of: header, matching: find.byType(MileafIcon)),
+          )
+          .color,
+      journey.solid(colors),
     );
 
-    final focus = find.byWidgetPredicate(
-      (widget) =>
-          widget is MetricBlock && widget.scale == MetricValueScale.metricLg,
+    // V07 驾驶趋势卡主值走 32 档（44 是车况 hero 的 range 档）。
+    final focus = find.descendant(
+      of: card,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is MetricBlock && widget.scale == MetricValueScale.metricLg,
+      ),
     );
     expect(hueOf<MetricBlock>(tester, focus), journey);
     final number = tester.widget<MileafNumber>(
@@ -192,6 +206,11 @@ void main() {
       journey,
     );
     await tapMetric(terms.energyPerKm);
+    expect(
+      hueOf<TimeSeriesChart>(tester, find.byType(TimeSeriesChart)),
+      efficiency,
+    );
+    await tapMetric('耗电');
     expect(
       hueOf<TimeSeriesChart>(tester, find.byType(TimeSeriesChart)),
       efficiency,
@@ -261,18 +280,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('用车专题三行：节奏 dwell / 能耗 efficiency / 长期中性（无读数即无身份色）', (
-    tester,
-  ) async {
+  testWidgets('用车专题与统计入口同域同图标', (tester) async {
     await openOverview(tester);
     await tester.scrollUntilVisible(find.text('用车专题'), 200);
     await tester.pumpAndSettle();
     final rows = {
-      '节奏': (dwell, MileafIconName.clock),
+      '节奏': (MileafHue.plum, MileafIconName.clock),
       '能耗': (efficiency, MileafIconName.leaf),
-      // CL01/CL08：这一行没有读数（只是「续航与停放」的入口），与统计根页
-      // 的「长期」章节卡同构——中性 + battery 字形，不着身份色。
-      '长期': (null, MileafIconName.battery),
+      '长期': (dwell, MileafIconName.battery),
     };
     rows.forEach((title, spec) {
       final (hue, icon) = spec;
@@ -282,7 +297,7 @@ void main() {
       expect(hueOf<MileafDataRow>(tester, row), hue, reason: title);
       expect(
         iconNamed(tester, row, icon).color,
-        hue == null ? colors.textSecondary : hue.strong(colors),
+        hue.strong(colors),
         reason: '$title 的身份图标取色',
       );
     });

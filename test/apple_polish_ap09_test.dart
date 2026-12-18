@@ -117,7 +117,7 @@ void main() {
       expect(seriesReads - seriesBefore, 1);
     });
 
-    testWidgets('身份块：路线 + 一行日期与起止时间；地图卡 220 圆角 20 与路线示意脚注', (tester) async {
+    testWidgets('身份块：路线 + 一行日期与起止时间；地图卡贴 Prism card 圆角与路线示意脚注', (tester) async {
       final consent = MapConsentController();
       await consent.grant();
       final platform = FakeMapPlatform();
@@ -142,7 +142,8 @@ void main() {
       expect(find.text('3月15日 16:00\u201318:00'), findsOneWidget);
       final panel = tester.widget<MapPanel>(find.byType(MapPanel));
       expect(panel.height, MapPanel.detailHeight);
-      expect(panel.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      // Prism S06.1：地图卡与普通卡同层，圆角取 card（22）而不是旧 lg（20）。
+      expect(panel.borderRadius, BorderRadius.circular(MileafRadius.card));
       expect(find.byTooltip('查看完整地图'), findsWidgets);
       // CP09：图下脚注写「路线示意，非导航路线」，不再用「·」拼接。
       expect(find.text('路线示意，非导航路线'), findsOneWidget);
@@ -201,6 +202,7 @@ void main() {
       final chart = tester.widget<TimeSeriesChart>(
         find.byType(TimeSeriesChart),
       );
+      // Prism S04.3：详情页图表用 200 的加高值（列表页图表才是 160）。
       expect(chart.height, MileafSpace.detailChartHeight);
       expect(chart.readoutScale, ChartReadoutScale.detail);
       // R29 完整读数头：日期/时间行 + 数值行，步进圆钮在读数头尾部。

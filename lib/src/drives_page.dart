@@ -9,7 +9,6 @@ import 'copy/dates.dart' as copy;
 import 'copy/messages.dart' as messages;
 import 'copy/records.dart' as records;
 import 'copy/state_feedback.dart' as feedback;
-import 'copy/terms.dart' as terms;
 import 'design/components/components.dart';
 import 'design/icons.dart';
 import 'design/layout.dart';
@@ -510,9 +509,6 @@ class _DrivesPageState extends State<DrivesPage>
     return '${hm(start)}–$endDate${hm(localEnd)}';
   }
 
-  String _route(dto.Drive d) =>
-      '${place(d.start.displayName)} → ${place(d.end.displayName)}';
-
   String? _distance(dto.Drive d) =>
       d.distanceKm == null ? null : grouped(d.distanceKm!, decimals: 1);
 
@@ -544,7 +540,7 @@ class _DrivesPageState extends State<DrivesPage>
     trailing: MileafIconButton(
       icon: MileafIconName.refresh,
       tooltip: '刷新行程',
-      fill: MileafIconButtonFill.track,
+      fill: MileafIconButtonFill.surface,
       onPressed: loading ? null : _refresh,
     ),
   );
@@ -572,50 +568,52 @@ class _DrivesPageState extends State<DrivesPage>
     ],
   );
 
-  /// P02 焦点模块卡：期间主值（里程）→ 三格。节奏图按用户裁定 B 移到记录之后。
+  /// 电光瓷 V08：期间徽章/区间 → 大号里程 → 发丝线 →
+  /// 三列（行程 / 估算耗电 / 电耗）。节奏图按用户裁定 B 移到记录之后。
   Widget _summary(stats.DrivingStats? s, {required bool loadingFirst}) {
     if (s == null && loadingFirst) return _summarySkeleton();
     final totals = s?.totals;
     final distance = totals == null
         ? null
         : grouped(totals.distanceKm, decimals: 1);
-    final large = MileafLayout.largeText(context);
     final journey = MileafDataDomain.journey.hue;
-    final cells = [
-      MetricBlock(
+    final columns = [
+      MetricColumn(
+        inlineWhenLarge: true,
         label: '行程',
         value: totals == null ? null : '${totals.drives}',
         unit: totals == null ? null : '趟',
-        scale: MetricValueScale.metricSm,
       ),
-      MetricBlock(
+      MetricColumn(
+        inlineWhenLarge: true,
         label: '估算耗电',
         value: totals?.energyKwh == null
             ? null
             : grouped(totals!.energyKwh!, decimals: 2),
         unit: totals == null ? null : 'kWh',
-        scale: MetricValueScale.metricSm,
       ),
-      MetricBlock(
+      MetricColumn(
+        inlineWhenLarge: true,
         label: '电耗',
         value: totals?.consumptionWhKmNet == null
             ? null
             : grouped(totals!.consumptionWhKmNet!, decimals: 0),
         unit: totals == null ? null : 'Wh/km',
-        scale: MetricValueScale.metricSm,
       ),
     ];
     return MileafModuleCard.focused(
-      hue: distance == null ? null : journey,
-      // §6 退让阶梯第 2 步：焦点卡内边 16 → 12。
-      padding: const EdgeInsets.all(MileafSpace.s12),
+      hue: totals == null ? null : journey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // R21.4：区间只在这里出现一次。一行放得下时区间靠右与卡片右沿同线，
-          // 放不下时整段落到期间名下一行——由实际宽度决定，不再用 150% 阈值近似。
-          MileafPeriodHeader(label: _periodName, range: _periodRange),
-          // PD12（MG06/D1）：卡头 → 焦点值间距 s4 → s12。
+          MileafPeriodHeader(
+            label: _periodName,
+            range: _periodRange,
+            leading: const MileafIcon(
+              MileafIconName.route,
+              size: MileafIconMetrics.cardIcon,
+            ),
+          ),
           const SizedBox(height: MileafSpace.s12),
           Semantics(
             container: true,
@@ -625,30 +623,102 @@ class _DrivesPageState extends State<DrivesPage>
                 '估算耗电 ${number(totals?.energyKwh, 'kWh', decimals: 2)}，'
                 '电耗 ${number(totals?.consumptionWhKmNet, 'Wh/km')}',
             excludeSemantics: true,
-            child: MetricBlock(
-              value: distance,
-              unit: 'km',
-              scale: MetricValueScale.metricLg,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MetricBlock(
+                value: distance,
+                unit: 'km',
+                scale: MetricValueScale.display,
+                hue: journey,
+              ),
             ),
           ),
           const SizedBox(height: MileafSpace.s12),
-          if (large)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final cell in cells)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: MileafSpace.s4),
-                    child: cell,
-                  ),
-              ],
-            )
-          else
-            // R21.5：三列只用 metricSm；网格按最小格宽收列，放不下时先两列。
-            MetricGrid(spacing: MileafSpace.s8, children: cells),
+          Builder(
+            builder: (context) => Container(
+              height: MileafStroke.painted,
+              color: context.colors.lineStrong,
+            ),
+          ),
+          const SizedBox(height: MileafSpace.s12),
+          _metrics(columns),
         ],
       ),
     );
+  }
+
+  // 三列按实际数字和单位量宽；空间不足时先退两列，再单列。
+  Widget _metrics(List<MetricColumn> columns) => LayoutBuilder(
+    builder: (context, box) {
+      final type = context.type;
+      final large = MileafLayout.largeText(context);
+      const gap = MileafSpace.s8;
+      final cell = (box.maxWidth - 4 * gap - 2 * MileafStroke.painted) / 3;
+      final widths = <double>[];
+      for (final column in columns) {
+        final width = _width(
+          context,
+          TextSpan(
+            text: column.value ?? '—',
+            style: column.value == null ? type.metricMd : type.metricSm,
+            children: [
+              if (column.unit != null)
+                TextSpan(text: ' ${column.unit}', style: type.caption),
+            ],
+          ),
+        );
+        final label = _width(
+          context,
+          TextSpan(text: column.label, style: type.footnote),
+        );
+        widths.add((width > label ? width : label).ceilToDouble());
+      }
+      if (widths.any((w) => w > box.maxWidth)) {
+        return MetricGrid(
+          columns: 1,
+          children: [
+            for (final (i, column) in columns.indexed)
+              if (widths[i] > box.maxWidth)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(width: widths[i], child: column),
+                )
+              else
+                column,
+          ],
+        );
+      }
+      if (large ||
+          (MediaQuery.sizeOf(context).width >= MileafBreakpoints.wide &&
+              widths.every((w) => w <= cell))) {
+        return MetricStrip(spacing: gap, children: columns);
+      }
+      final available = box.maxWidth - gap;
+      if (widths.first + widths[1] > available) {
+        return MetricGrid(columns: 1, spacing: gap, children: columns);
+      }
+      final left = (available / 2).clamp(widths.first, available - widths[1]);
+      return Wrap(
+        spacing: gap,
+        runSpacing: gap,
+        children: [
+          SizedBox(width: left, child: columns.first),
+          SizedBox(width: available - left, child: columns[1]),
+          SizedBox(width: box.maxWidth, child: columns.last),
+        ],
+      );
+    },
+  );
+
+  double _width(BuildContext context, TextSpan span) {
+    final painter = TextPainter(
+      text: span,
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   /// P02 节奏图：用户裁定 B（交付手册 §6 第 5 步）——节奏图移到记录之后，
@@ -657,10 +727,10 @@ class _DrivesPageState extends State<DrivesPage>
     final chart = _rhythm(s);
     if (chart == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.s12),
+      padding: const EdgeInsets.only(top: MileafSpace.section),
       child: MileafModuleCard(
         hue: MileafDataDomain.journey.hue,
-        padding: const EdgeInsets.all(MileafSpace.s12),
+        padding: const EdgeInsets.all(MileafSpace.cardPad),
         child: chart,
       ),
     );
@@ -718,7 +788,7 @@ class _DrivesPageState extends State<DrivesPage>
         chartDay = index;
         chartDayTouched = true;
       }),
-      height: MileafSpace.rhythmHeight,
+      height: MileafLayout.rootChartHeight(context),
       // R29 紧凑读数行：一行内日期、数值（body 600）与行尾下钻。
       compactReadout: true,
       readout: (index) {
@@ -734,135 +804,219 @@ class _DrivesPageState extends State<DrivesPage>
     );
   }
 
-  /// MG05 记录行句法统一（与充电记录行同构，charging-rows 先例）：标题行
-  /// （起讫时刻，headline；日期由分组头承担）+ 路线一行 + 三格 metricSm 读值
-  /// 网格（里程/时长/电耗，标签在上、数值同基线成列，第三格放不下时换行）。
-  /// 整行可点；进行中徽标留在标题行尾。读屏沿元素顺序朗读：起讫时刻、路线，
-  /// 再逐格「标签 数值 单位」，与充电记录行一致，不再合成 meta 串。
+  /// Prism P04 记录行：32 路线徽章 + 起讫时刻 + 右侧里程/下钻；路线用圆点
+  /// 与竖线组织起终点；发丝线后三列（时长 / 电耗 / 估算耗电）。整行可点。
   Widget _routeRow(dto.Drive d) {
     final colors = context.colors;
-    final type = context.type;
     final distance = _distance(d);
     final duration = d.durationMin?.toString();
     final net = d.consumptionWhKm == null
         ? null
         : grouped(d.consumptionWhKm!, decimals: 0);
-    final large = MileafLayout.largeText(context);
-    // 记录的主读数与图标共同标记行程域，时长和电耗保留中性文字。
-    final journey = MileafDataDomain.journey.hue;
+    final energy = d.energyKwh == null
+        ? null
+        : grouped(d.energyKwh!, decimals: 2);
     return InkWell(
       key: ValueKey('drive-${d.id}'),
       onTap: () => widget.onRecord?.call(d.id),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: MileafSpace.s12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.symmetric(
+          horizontal: MileafSpace.cardPad,
+          vertical: MileafSpace.row14,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // CL12/CL13：行首身份图标（inline 16 + s8），与充电记录行的行首
-            // 图标同构（MG05 句法统一）；发丝线仍从卡内 16 起（R24），与图标
-            // 左缘同线。s4 是 CL20 的基线微调：16 图标与 headline 首行光学居中。
-            Padding(
-              padding: const EdgeInsets.only(top: MileafSpace.s4),
-              child: MileafIcon(
-                MileafIconName.route,
-                size: MileafIconMetrics.inline,
-                color: journey.strong(colors),
+            _routeHeader(d, distance),
+            const SizedBox(height: MileafSpace.s8),
+            _routeTimeline(d),
+            const SizedBox(height: MileafSpace.s12),
+            Container(height: MileafStroke.painted, color: colors.line),
+            const SizedBox(height: MileafSpace.s12),
+            _metrics([
+              MetricColumn(
+                label: '时长',
+                value: duration,
+                unit: duration == null ? null : '分钟',
               ),
-            ),
-            const SizedBox(width: MileafSpace.s8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _recordTime(d),
-                          maxLines: large ? null : 1,
-                          overflow: large ? null : TextOverflow.ellipsis,
-                          // R22：记录类行标题用 headline（与充电记录行同角色）。
-                          style: type.headline,
-                        ),
-                      ),
-                      if (d.endedAt == null) ...[
-                        const SizedBox(width: MileafSpace.s8),
-                        Text(
-                          '进行中',
-                          style: type.footnote.copyWith(
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: MileafSpace.inline2),
-                  Text(
-                    _route(d),
-                    maxLines: large ? null : 2,
-                    overflow: large ? null : TextOverflow.ellipsis,
-                    style: type.subheadline.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: MileafSpace.s8),
-                  // R21 第 5 条/R21.5：固定读值网格取代 meta 串；MileafNumber
-                  // 先量后画，360 宽先收列、200% 单列堆叠，数值与单位不拆行。
-                  MetricGrid(
-                    spacing: MileafSpace.s8,
-                    children: [
-                      MetricBlock(
-                        label: '里程',
-                        value: distance,
-                        unit: distance == null ? null : 'km',
-                        scale: MetricValueScale.metricSm,
-                        semanticLabel: distance == null
-                            ? '里程未记录'
-                            : '里程 $distance km',
-                        hue: journey,
-                      ),
-                      MetricBlock(
-                        label: '时长',
-                        value: duration,
-                        unit: duration == null ? null : '分钟',
-                        scale: MetricValueScale.metricSm,
-                      ),
-                      MetricBlock(
-                        label: terms.energyPerKm,
-                        value: net,
-                        unit: net == null ? null : 'Wh/km',
-                        scale: MetricValueScale.metricSm,
-                      ),
-                    ],
-                  ),
-                ],
+              MetricColumn(
+                label: '电耗',
+                value: net,
+                hue: MileafDataDomain.efficiency.hue,
+                unit: net == null ? null : 'Wh/km',
               ),
-            ),
+              MetricColumn(
+                label: '估算耗电',
+                value: energy,
+                unit: energy == null ? null : 'kWh',
+              ),
+            ]),
           ],
         ),
       ),
     );
   }
 
+  Widget _routeHeader(dto.Drive drive, String? distance) => LayoutBuilder(
+    builder: (context, box) {
+      final colors = context.colors;
+      final type = context.type;
+      final journey = MileafDataDomain.journey.hue;
+      final time = _recordTime(drive);
+      final reading = TextSpan(
+        text: distance,
+        style: type.title2.copyWith(color: journey.strong(colors)),
+        children: [
+          TextSpan(
+            text: ' km',
+            style: type.footnote.copyWith(color: colors.textMuted),
+          ),
+        ],
+      );
+      final kmWidth = distance == null ? 0.0 : _width(context, reading);
+      const fixed =
+          MileafSpace.iconBase +
+          MileafSpace.s8 +
+          MileafSpace.s4 +
+          MileafIconMetrics.inline;
+      final timeWidth = _width(
+        context,
+        TextSpan(text: time, style: type.headline),
+      );
+      final inline =
+          distance != null &&
+          !MileafLayout.largeText(context) &&
+          drive.endedAt != null &&
+          fixed + timeWidth + MileafSpace.s8 + kmWidth <= box.maxWidth;
+      final reference = inline ? type.title2 : type.headline;
+      final km = Text.rich(reading, maxLines: 1);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MileafOptics.onFirstLine(
+                context,
+                style: reference,
+                height: MileafSpace.iconBase,
+                child: MileafIconBadge(MileafIconName.route, hue: journey),
+              ),
+              const SizedBox(width: MileafSpace.s8),
+              Expanded(
+                child: MileafOptics.down(
+                  MileafOptics.baselineShift(
+                    context,
+                    style: type.headline,
+                    reference: reference,
+                  ),
+                  Wrap(
+                    spacing: MileafSpace.s8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(time, style: type.headline),
+                      if (drive.endedAt == null)
+                        Text(
+                          '进行中',
+                          style: type.footnote.copyWith(
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (inline) ...[const SizedBox(width: MileafSpace.s8), km],
+              const SizedBox(width: MileafSpace.s4),
+              MileafOptics.onFirstLine(
+                context,
+                style: reference,
+                height: MileafIconMetrics.inline,
+                child: MileafIcon(
+                  MileafIconName.chevron,
+                  size: MileafIconMetrics.inline,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          if (!inline && distance != null) ...[
+            const SizedBox(height: MileafSpace.s4),
+            if (kmWidth > box.maxWidth)
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: km)
+            else
+              km,
+          ],
+        ],
+      );
+    },
+  );
+
+  // 标记对齐地址首行，虚线随起点文字增高，终点不截断。
+  Widget _routeTimeline(dto.Drive d) {
+    final colors = context.colors;
+    final style = context.type.subheadline.copyWith(color: colors.text);
+    final center =
+        MileafOptics.lineHeight(style, MediaQuery.textScalerOf(context)) / 2;
+    final ink = MileafDataDomain.journey.hue.solid(colors);
+    const radius = MileafSpace.s4;
+    Widget address(String label, {required bool start}) => Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (start)
+          Positioned(
+            left: 0,
+            width: MileafSpace.s16,
+            top: center + radius + MileafSpace.s4,
+            bottom: radius + MileafSpace.s4 - center,
+            child: CustomPaint(
+              painter: _RouteConnectorPainter(color: colors.textMuted),
+            ),
+          ),
+        Positioned(
+          left: radius,
+          top: center - radius,
+          child: Container(
+            width: MileafSpace.s8,
+            height: MileafSpace.s8,
+            decoration: BoxDecoration(
+              shape: start ? BoxShape.circle : BoxShape.rectangle,
+              borderRadius: start
+                  ? null
+                  : BorderRadius.circular(MileafSpace.inline2),
+              color: start ? null : ink,
+              border: start
+                  ? Border.all(
+                      color: ink,
+                      width: MileafSpace.inline2,
+                      strokeAlign: BorderSide.strokeAlignCenter,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            left: MileafSpace.s24,
+            bottom: start ? MileafSpace.s4 : 0,
+          ),
+          child: Text(label, style: style),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        address(place(d.start.displayName), start: true),
+        address(place(d.end.displayName), start: false),
+      ],
+    );
+  }
+
   String get _emptyListLabel =>
       selectedDay != null ? '所选日期没有行程' : messages.emptyMessage('行程');
 
-  /// R24 分隔线：一物理像素，从行内文字起始处（卡内 16）到卡片右缘。
-  Widget _hairline() => Container(
-    height: 0,
-    margin: const EdgeInsets.only(left: MileafSpace.cardPad),
-    decoration: BoxDecoration(
-      border: Border(
-        top: BorderSide(
-          color: context.colors.line,
-          width: MileafStroke.hairline,
-        ),
-      ),
-    ),
-  );
-
-  /// P02 记录按天分组：分组标题「今天 / 昨天 / 10月24日 周六」，每天一张分组卡。
+  /// 按起始日期分组，同日的每趟行程保留独立触控面。
   Widget _recentSection() {
     if (!loaded && items.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
@@ -910,33 +1064,23 @@ class _DrivesPageState extends State<DrivesPage>
       children: [
         for (final entry in groups.entries) ...[
           Padding(
-            padding: const EdgeInsets.only(top: MileafSpace.s20),
-            // MG05b：分组标题对齐卡内起始线（页面边距 + 16，R24 两条起始线）。
-            child: MileafGroupHeader(
-              title: entry.key,
-              inset: MileafSpace.cardPad,
+            padding: const EdgeInsets.only(top: MileafSpace.section),
+            child: Semantics(
+              header: true,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: MileafSpace.s4),
+                child: Text(
+                  entry.key,
+                  style: type.headline.copyWith(color: colors.text),
+                ),
+              ),
             ),
           ),
           const SizedBox(height: MileafSpace.s8),
-          // R24：记录行走组卡，卡内横向内边 16；发丝线只画在行与行之间
-          // （从卡内 16 到卡片右缘），每天最后一行不画线，卡片裁到圆角。
-          MileafGroupCard(
-            hue: MileafDataDomain.journey.hue,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var index = 0; index < entry.value.length; index++) ...[
-                  if (index > 0) _hairline(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: MileafSpace.cardPad,
-                    ),
-                    child: _routeRow(entry.value[index]),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          for (final (index, drive) in entry.value.indexed) ...[
+            if (index > 0) const SizedBox(height: MileafSpace.s12),
+            MileafGroupCard(child: _routeRow(drive)),
+          ],
         ],
       ],
     );
@@ -984,6 +1128,7 @@ class _DrivesPageState extends State<DrivesPage>
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
           if (notification is ScrollUpdateNotification &&
+              notification.metrics.axis == Axis.vertical &&
               notification.dragDetails != null &&
               (notification.scrollDelta ?? 0) > 0 &&
               notification.metrics.extentAfter < 120 &&
@@ -1020,7 +1165,7 @@ class _DrivesPageState extends State<DrivesPage>
                         padding: const EdgeInsets.only(top: MileafSpace.s8),
                         child: Text(
                           messages.timezoneUnreadableMessage(),
-                          style: type.footnote.copyWith(color: colors.warning),
+                          style: type.footnote.copyWith(color: colors.text),
                         ),
                       ),
                     if (loading || statsLoading) ...[
@@ -1116,4 +1261,31 @@ class _DrivesPageState extends State<DrivesPage>
       ],
     );
   }
+}
+
+/// 行程记录起终点之间的竖向虚线（Prism §5.9：起终点用圆点与竖线组织）。
+class _RouteConnectorPainter extends CustomPainter {
+  const _RouteConnectorPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    const dash = 2.0;
+    const gap = 2.0;
+    final x = size.width / 2;
+    var y = 0.0;
+    while (y < size.height) {
+      final end = (y + dash).clamp(0.0, size.height).toDouble();
+      canvas.drawLine(Offset(x, y), Offset(x, end), paint);
+      y += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RouteConnectorPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

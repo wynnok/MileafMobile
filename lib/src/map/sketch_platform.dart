@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../design/semantic.dart';
+import '../design/typography.dart';
 import 'geo.dart';
 import 'map_platform.dart';
 import 'map_scene.dart';
@@ -49,34 +50,36 @@ class RouteSketch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    // Prism：速写不是底图，退回语义表面与发丝线，别用 Material 的
+    // surfaceContainerLow / tertiary，否则浅深色与卡面层级会各说各话。
+    final colors = context.colors;
+    final type = context.type;
     if (scene.isEmpty) {
       return ColoredBox(
-        color: theme.colorScheme.surfaceContainerLow,
+        color: colors.surfaceRaised,
         child: Center(
           child: Text(
             '没有有效轨迹坐标',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+            style: type.footnote.copyWith(color: colors.textSecondary),
           ),
         ),
       );
     }
-    final route = MileafDataDomain.journey.solid(context.colors);
+    final route = MileafDataDomain.journey.solid(colors);
     return Semantics(
       label: '路线示意，${scene.pointCount} 个有效采样点',
       child: ExcludeSemantics(
         child: ColoredBox(
-          color: theme.colorScheme.surfaceContainerLow,
+          color: colors.surfaceRaised,
           child: CustomPaint(
             painter: _SketchPainter(
               scene,
               line: route,
               start: route,
-              end: theme.colorScheme.onSurface,
-              selected: theme.colorScheme.tertiary,
-              grid: theme.colorScheme.outlineVariant,
+              end: colors.text,
+              selected: colors.accentStrong,
+              grid: colors.lineStrong,
+              halo: colors.surface,
             ),
             size: Size.infinite,
           ),
@@ -94,9 +97,10 @@ class _SketchPainter extends CustomPainter {
     required this.end,
     required this.selected,
     required this.grid,
+    required this.halo,
   });
   final MapScene scene;
-  final Color line, start, end, selected, grid;
+  final Color line, start, end, selected, grid, halo;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -152,7 +156,7 @@ class _SketchPainter extends CustomPainter {
       canvas.drawCircle(
         offset,
         radius + 2,
-        Paint()..color = Colors.white.withValues(alpha: 0.85),
+        Paint()..color = halo.withValues(alpha: 0.85),
       );
       canvas.drawCircle(offset, radius, Paint()..color = color);
     }

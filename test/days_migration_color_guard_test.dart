@@ -98,8 +98,8 @@ void main() {
         );
         expect(
           MileafStatusTone.warning.resolveColor(colors),
-          colors.warning,
-          reason: '$mode：警示 → warning',
+          colors.warningGraphic,
+          reason: '$mode：警示图标 → warningGraphic',
         );
         expect(
           MileafStatusTone.error.resolveColor(colors),

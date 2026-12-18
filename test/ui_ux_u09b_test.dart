@@ -208,7 +208,17 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await openU09b(tester, conditionsClient([]));
     final groups = find.byType(MileafPullDown<int>);
-    await tester.scrollUntilVisible(groups.hitTestable(), 150);
+    await tester.scrollUntilVisible(
+      groups.hitTestable(),
+      150,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     expect(tester.getSize(groups).height, greaterThanOrEqualTo(44));
     await tester.tap(groups);
     await tester.pumpAndSettle();
@@ -247,9 +257,18 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await openU09b(tester, conditionsClient([]));
     final plot = find.byKey(const ValueKey('conditions-plot'));
-    final header = find.text('电耗（按里程加权）');
+    final card = find.byKey(const ValueKey('conditions-plot-card'));
+    final caption = find.text('按行程平均气温分组，每组 5°C');
+    // 宽屏专题主体仍限宽 560：卡与绘图区都不得拉伸到全屏宽。
+    expect(tester.getSize(card).width, lessThanOrEqualTo(560));
     expect(tester.getSize(plot).width, lessThanOrEqualTo(560));
-    expect(tester.getRect(plot).left, closeTo(tester.getRect(header).left, 1));
+    // Prism S05.4 卡头带图标后标题文字右移，绘图区与卡内说明文字共用
+    // 同一内容左线（保留「主体与卡内文字对齐」的几何意图）。
+    expect(
+      tester.getRect(plot).left,
+      closeTo(tester.getRect(caption).left, 1),
+      reason: '绘图区与卡内说明文字应共用同一内容左线',
+    );
   });
 
   testWidgets('点图命中按绘图区换算，左右边缘选中首末组', (tester) async {

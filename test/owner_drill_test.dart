@@ -16,6 +16,16 @@ import 'reading_integration_test.dart' show journeyClient;
 import 'overview_statistics_reading_test.dart' as r;
 
 Future<void> press(WidgetTester t, Finder f) async {
+  // Prism 统计页把专题入口排到焦点卡之后，懒加载列表里尚未构建时需要先滚动
+  // 到该入口，再从可见位置居中（不改变被测行为）。
+  if (f.evaluate().isEmpty) {
+    await t.scrollUntilVisible(
+      f,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.pumpAndSettle();
+  }
   await Scrollable.ensureVisible(t.element(f), alignment: .5);
   await t.pumpAndSettle();
   await t.tap(f);

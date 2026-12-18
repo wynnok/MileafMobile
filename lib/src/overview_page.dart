@@ -57,6 +57,7 @@ const String _retry = '重试';
 const String _switchMetric = '可切换其他指标';
 const String _staleSuffix = '，显示的是上次的数据';
 const String _emptyWindow = '本期还没有可统计的时间，稍后再刷新';
+const String _chargingRecords = '充电记录';
 
 /// 页面重排阈值：正文基值 14 在 100% 字号下恰为 14；留 0.5 的浮点余量，
 /// 只要用户把字号调大就重排（R11/R21.5），而不是把单位或新鲜度截断。
@@ -621,32 +622,21 @@ class _OverviewPageState extends State<OverviewPage>
     _ => '状态未知',
   };
 
-  // P01/R13: both appearances share the same compact content surface.
-  Widget _statusSurface(Widget child) => MileafContent(
+  // 加载与错误保留原有前景，只有取得车况后才切到实色主题。
+  Widget _statusSurface(Widget child, {MileafHue? hue}) => MileafContent(
     padding: MileafLayout.pageHorizontal(context),
-    child: Material(
+    child: MileafModuleCard.focused(
       key: const ValueKey('overview-status'),
-      color: context.colors.hero,
-      borderRadius: BorderRadius.circular(MileafRadius.lg),
-      clipBehavior: Clip.antiAlias,
+      hue: hue,
+      padding: EdgeInsets.zero,
       child: child,
     ),
   );
 
-  Widget _hero(dto.Summary d) {
-    if (d.battery?.rangeKm == null && d.battery?.level == null) {
-      return _statusSurface(_heroContent(context, d));
-    }
-    return MileafContent(
-      padding: MileafLayout.pageHorizontal(context),
-      child: MileafModuleCard.focused(
-        key: const ValueKey('overview-status'),
-        hue: MileafDataDomain.energy.hue,
-        padding: EdgeInsets.zero,
-        child: Builder(builder: (context) => _heroContent(context, d)),
-      ),
-    );
-  }
+  Widget _hero(dto.Summary d) => _statusSurface(
+    Builder(builder: (context) => _heroContent(context, d)),
+    hue: MileafDataDomain.energy.hue,
+  );
 
   Widget _heroContent(BuildContext context, dto.Summary d) {
     final colors = context.colors;
@@ -666,8 +656,6 @@ class _OverviewPageState extends State<OverviewPage>
             _ => null,
           };
     final energy = MileafDataDomain.energy.hue;
-    final statusColor = charging ? energy.strong(colors) : colors.heroMuted;
-    final statusText = _stateLabel;
     final power = charging && d.chargingPowerKw != null
         ? '${d.chargingPowerKw!.toStringAsFixed(1)} kW'
         : null;
@@ -679,88 +667,49 @@ class _OverviewPageState extends State<OverviewPage>
       recordedAt: sample == null ? null : workspace.calendar!.local(sample),
       today: now,
     );
-    final glyph = statusKind == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: MileafSpace.inline2),
-            child: MileafIcon(
-              vehicleStatusIcon(statusKind),
-              size: MileafIconMetrics.nav,
-              color: statusColor,
-            ),
-          );
-    final statusWidget = Text(
-      statusText,
-      style: type.subheadline.copyWith(color: colors.heroMuted),
-    );
-    final powerWidget = power == null
-        ? null
-        : Text(
-            power,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: type.subheadline.copyWith(color: colors.heroText),
-          );
     final timeStyle = type.footnote.copyWith(color: colors.heroMuted);
+    // 大字在说明与时间间换行，朗读仍使用完整原句。
+    Widget timestamp(String line) => Text(
+      large ? line.replaceFirst(' ', '\n') : line,
+      semanticsLabel: line,
+      style: timeStyle,
+    );
+    final sinceText = since == null
+        ? null
+        : copy.stateSince(
+            workspace.calendar!.local(since),
+            now,
+            label: charging ? terms.charging : null,
+          );
     final rangeLabel = switch (d.battery?.rangeKind) {
       'rated' => '额定续航',
       'ideal' => '理想续航',
       _ => '续航口径未知',
     };
-    // 入口与卡内文字共用同一左缘：窄屏折行到左下时不再额外缩进。
-    Widget historyEntry() => _heroEntry(
-      context,
-      label: battery_copy.historyTitle,
-      onTap: _openBatteryHistory,
-    );
-    Widget vehicleEntry() => Padding(
-      padding: const EdgeInsets.only(left: MileafSpace.s8),
-      child: _heroEntry(
-        context,
-        key: const ValueKey('overview-vehicle-detail-entry'),
-        label: vehicle_copy.pageTitle,
-        onTap: _openVehicleDetail,
-      ),
+    final vehicleEntry = MileafFocusPill.action(
+      key: const ValueKey('overview-vehicle-detail-entry'),
+      icon: MileafIconName.car,
+      label: vehicle_copy.pageTitle,
+      onPressed: _openVehicleDetail,
     );
     final range = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: d.battery?.rangeKm == null
-                    ? Text(
-                        '— 暂无续航',
-                        style: type.metricMd.copyWith(color: colors.heroText),
-                      )
-                    : MileafNumber(
-                        value: d.battery?.rangeKm?.toStringAsFixed(0),
-                        unit: 'km',
-                        scale: MetricValueScale.display,
-                        onHero: true,
-                      ),
+        d.battery?.rangeKm == null
+            ? Text(
+                '— 暂无续航',
+                style: type.metricMd.copyWith(color: colors.heroText),
+              )
+            : MileafNumber(
+                value: d.battery?.rangeKm?.toStringAsFixed(0),
+                unit: 'km',
+                scale: MetricValueScale.range,
+                onHero: true,
               ),
-            ),
-            if (batteryHistoryAvailable &&
-                !reflow &&
-                MediaQuery.sizeOf(context).width >= 360)
-              historyEntry(),
-          ],
-        ),
         const SizedBox(height: MileafSpace.s4),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '$rangeLabel，非实时',
-                style: type.subheadline.copyWith(color: colors.heroMuted),
-              ),
-            ),
-          ],
-        ),
-        if (recorded != null) Text(recorded, style: timeStyle),
+        Text('$rangeLabel，非实时', style: timeStyle),
+        const SizedBox(height: MileafSpace.inline2),
+        if (recorded != null) timestamp(recorded),
       ],
     );
     final arc = d.battery?.level == null
@@ -769,111 +718,118 @@ class _OverviewPageState extends State<OverviewPage>
             level: d.battery?.level,
             hue: energy,
             onHero: true,
-            glass: true,
+            labelInside: true,
+            showLabel: false,
+            stroke: MileafSpace.ringStroke,
             size: large
                 ? MileafBatteryMetrics.largeTextSize
                 : MileafBatteryMetrics.size,
           );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final header = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: MileafSpace.s8,
+      runSpacing: MileafSpace.s4,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            MileafSpace.s16,
-            MileafSpace.s12,
-            MileafSpace.s16,
-            MileafSpace.s12,
-          ),
-          child: Column(
+        MileafFocusPill.badge(
+          label: _stateLabel,
+          icon: statusKind == null ? null : vehicleStatusIcon(statusKind),
+          detail: power,
+        ),
+        if (vehicleDetailAvailable && !reflow) vehicleEntry,
+      ],
+    );
+    final main = large
+        ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: MileafSpace.s8,
-                      runSpacing: MileafSpace.s4,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (glyph != null) ...[
-                              glyph,
-                              const SizedBox(width: MileafSpace.s8),
-                            ],
-                            statusWidget,
-                          ],
-                        ),
-                        ?powerWidget,
-                        if (since != null)
-                          Text(
-                            copy.stateSince(
-                              workspace.calendar!.local(since),
-                              now,
-                            ),
-                            style: timeStyle,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (vehicleDetailAvailable && !reflow) vehicleEntry(),
-                ],
+              range,
+              const SizedBox(height: MileafSpace.s12),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _gauge(child: arc),
               ),
-              const SizedBox(height: MileafSpace.s4),
-              large
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        range,
-                        const SizedBox(height: MileafSpace.s12),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: _gauge(child: arc),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(child: range),
-                        _gauge(child: arc),
-                      ],
-                    ),
-              if ((reflow || MediaQuery.sizeOf(context).width < 360) &&
-                  (batteryHistoryAvailable || vehicleDetailAvailable))
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    if (batteryHistoryAvailable) historyEntry(),
-                    if (vehicleDetailAvailable && reflow) vehicleEntry(),
-                  ],
-                ),
-              if (!_compactOverview) ...[
-                Divider(
-                  height: MileafSpace.s8,
-                  thickness: 1,
-                  color: colors.line,
-                ),
-                _todayStats(d, reflow),
-              ],
             ],
+          )
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: range),
+              const SizedBox(width: MileafSpace.s12),
+              _gauge(child: arc),
+            ],
+          );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        MileafSpace.cardPad,
+        vehicleDetailAvailable && !reflow ? MileafSpace.s8 : MileafSpace.s16,
+        MileafSpace.cardPad,
+        batteryHistoryAvailable ? MileafSpace.s8 : MileafSpace.s16,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          if (reflow && vehicleDetailAvailable) ...[
+            const SizedBox(height: MileafSpace.s4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: vehicleEntry,
+            ),
+          ],
+          SizedBox(
+            height: vehicleDetailAvailable ? MileafSpace.s4 : MileafSpace.s12,
           ),
-        ),
-      ],
+          main,
+          if (batteryHistoryAvailable || sinceText != null) ...[
+            const SizedBox(height: MileafSpace.s12),
+            Divider(height: 1, thickness: 1, color: colors.line),
+            SizedBox(
+              height: batteryHistoryAvailable
+                  ? MileafSpace.s4
+                  : MileafSpace.s12,
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: MileafSpace.s8,
+              runSpacing: MileafSpace.s4,
+              children: [
+                if (batteryHistoryAvailable)
+                  MileafFocusPill.action(
+                    icon: MileafIconName.clock,
+                    label: battery_copy.historyTitle,
+                    onPressed: _openBatteryHistory,
+                  ),
+                if (sinceText != null) timestamp(sinceText),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 
-  // §6 短屏将今日三项移到图后，大字保留单列顺序。
-  bool get _compactOverview =>
-      (MediaQuery.viewPaddingOf(context).top > 0 ||
-          batteryHistoryAvailable ||
-          vehicleDetailAvailable) &&
-      MediaQuery.sizeOf(context).height <= 844 &&
-      MediaQuery.textScalerOf(context).scale(14) <= 14;
+  Widget _todaySection(dto.Summary d) => Padding(
+    padding: const EdgeInsets.only(top: MileafSpace.s12),
+    child: MileafModuleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '今天',
+            style: context.type.groupTitle.copyWith(
+              color: context.colors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: MileafSpace.s8),
+          _todayStats(d),
+        ],
+      ),
+    ),
+  );
 
-  Widget _todayStats(dto.Summary d, bool reflow) {
+  Widget _todayStats(dto.Summary d) {
     final today = d.period.today;
     // R21.5：三列网格只用 metricSm。车况卡的三项都是短值，100% 时一行三格；
     // 大字按 R11 重排成一列（MetricGrid 在 150% 起收单列）。
@@ -882,33 +838,33 @@ class _OverviewPageState extends State<OverviewPage>
         label: '今日里程',
         value: today.distanceKm.toStringAsFixed(1),
         unit: 'km',
-        onHero: true,
         scale: MetricValueScale.metricSm,
       ),
       MetricBlock(
         label: terms.trip,
         value: '${today.drives}',
         unit: terms.tripCount,
-        onHero: true,
         scale: MetricValueScale.metricSm,
       ),
       MetricBlock(
         label: terms.estimatedConsumption,
         value: today.energyKwh?.toStringAsFixed(2),
         unit: today.energyKwh == null ? null : 'kWh',
-        onHero: true,
         scale: MetricValueScale.metricSm,
       ),
     ];
-    // R21.5：100% 时一行三格；字号一变大就交给 MetricGrid 先收两列、再收一列。
+    // R21.5 / Prism S08：100% 时一行三格；字号一变大就交给 MetricGrid 收成一列。
+    // 判宽之外还要判字号——360 宽在 200% 下仍「放得下」三列，但标签会折行、
+    // 数值失去同一基线，所以大字号一律走 MetricGrid 的 largeText 单列分支。
     // 直接用 Row 三格时，宽格下的 MileafNumber 只能把单位裁掉（AU09 的变体）。
     return LayoutBuilder(
       builder: (context, constraints) {
         final fits =
+            !MileafLayout.largeText(context) &&
             constraints.maxWidth >=
-            _heroCellMinWidth * cells.length +
-                MileafSpace.s12 * (cells.length - 1);
-        return reflow || !fits
+                _heroCellMinWidth * cells.length +
+                    MileafSpace.s12 * (cells.length - 1);
+        return !fits
             ? MetricGrid(columns: 3, children: cells)
             : Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,46 +874,18 @@ class _OverviewPageState extends State<OverviewPage>
     );
   }
 
-  /// 两个文字入口分开响应，电量仪表也能进入历史页。
-  Widget _heroEntry(
-    BuildContext context, {
-    required String label,
-    required VoidCallback onTap,
-    Key? key,
-  }) {
-    final colors = context.colors;
-    final type = context.type;
-    return InkWell(
-      key: key,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(MileafRadius.sm),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: MileafLayout.touchTarget(context),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: type.footnote.copyWith(color: colors.heroText)),
-            const SizedBox(width: MileafSpace.inline2),
-            MileafIcon(
-              MileafIconName.chevron,
-              size: MileafIconMetrics.inline,
-              color: colors.heroMuted,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _gauge({required Widget child}) {
     if (!batteryHistoryAvailable) return child;
     return InkWell(
       key: const ValueKey('overview-battery-history-entry'),
       onTap: _openBatteryHistory,
       borderRadius: BorderRadius.circular(MileafRadius.sm),
-      child: child,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MileafLayout.touchTarget(context),
+        ),
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      ),
     );
   }
 
@@ -1027,6 +955,7 @@ class _OverviewPageState extends State<OverviewPage>
           StateView(
             kind: retryable ? StateViewKind.error : StateViewKind.empty,
             onHero: true,
+            compact: true,
             title: retryable ? '车况暂不可用' : '暂无车况',
             message: error ?? '下拉刷新或检查站点连接',
             actionLabel: _retry,
@@ -1039,7 +968,7 @@ class _OverviewPageState extends State<OverviewPage>
   }
 
   Widget _periodBar() => Padding(
-    padding: const EdgeInsets.only(top: MileafSpace.s8, bottom: MileafSpace.s4),
+    padding: const EdgeInsets.only(top: MileafSpace.s12),
     child: StatisticsPeriodControls(
       selection: period,
       calendar: workspace.calendar!,
@@ -1050,7 +979,7 @@ class _OverviewPageState extends State<OverviewPage>
       trailing: MileafIconButton(
         icon: MileafIconName.refresh,
         tooltip: '刷新概览',
-        fill: MileafIconButtonFill.track,
+        fill: MileafIconButtonFill.surface,
         onPressed: loading ? null : () => loadSummary(force: true),
       ),
     ),
@@ -1084,8 +1013,9 @@ class _OverviewPageState extends State<OverviewPage>
     );
   }
 
-  /// P01 焦点模块卡：期间主值（固定为驾驶里程）→ 一句比较 → 分段与图。
-  /// 区间只在这里出现一次（R21.4）；卡片标题用 headline，主值 metricLg。
+  /// Prism S05.7 驾驶趋势卡：白卡 + 路线图标底座 + 期间名/区间，
+  /// 32 号蓝色里程与同期比较同排，下面是五段指标控件与晴空蓝柱图。
+  /// 区间只在这里出现一次（R21.4）。
   Widget _focusCard() {
     final value = driving?.totals.distanceKm;
     final parts = value == null ? '—' : grouped(value, decimals: 1);
@@ -1097,51 +1027,64 @@ class _OverviewPageState extends State<OverviewPage>
         '$label $parts 公里，${drives ?? '—'} ${terms.tripCount}，'
         '${_deltaSentence ?? ''}';
     return Padding(
-      padding: const EdgeInsets.only(top: MileafSpace.s4),
+      padding: const EdgeInsets.only(top: MileafSpace.s12),
       child: MileafModuleCard(
-        // §6 退让阶梯第 2 步：焦点卡内边 16 → 12，为首屏预算腾出 8。
         hue: value == null ? null : MileafDataDomain.journey.hue,
-        padding: const EdgeInsets.all(MileafSpace.s12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // R21.4：区间只在焦点卡标签出现一次；一行放得下时右对齐，放不下时
-            // 整段落到期间名下一行（与行程页共用一个卡头组件）。
-            MileafPeriodHeader(label: label, range: window),
-            // PD12（MG06/D1）：卡头 → 焦点值间距 s4 → s12。
-            const SizedBox(height: MileafSpace.s12),
-            Wrap(
-              spacing: MileafSpace.s8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth:
-                        MediaQuery.sizeOf(context).width <= 360 &&
-                            MediaQuery.textScalerOf(context).scale(14) <= 14 &&
-                            parts.length <= 6
-                        ? 180
-                        : double.infinity,
-                  ),
-                  child: MetricBlock(
-                    semanticLabel: semantic,
-                    hue: value == null ? null : MileafDataDomain.journey.hue,
-                    value: value == null ? null : parts,
-                    unit: 'km',
-                    scale: MetricValueScale.metricLg,
-                  ),
-                ),
-                if (_deltaSentence case final delta?) ...[
-                  Text(
-                    delta,
-                    style: context.type.subheadline.copyWith(
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
+            MileafPeriodHeader(
+              label: label,
+              range: window,
+              leading: MileafIconBadge(
+                MileafIconName.route,
+                hue: MileafDataDomain.journey.hue,
+              ),
             ),
-            const SizedBox(height: MileafSpace.s8),
+            const SizedBox(height: MileafSpace.s12),
+            LayoutBuilder(
+              builder: (context, constraints) => SizedBox(
+                width: constraints.maxWidth,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: MileafSpace.s8,
+                  runSpacing: MileafSpace.s4,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth:
+                            MediaQuery.sizeOf(context).width <= 360 &&
+                                MediaQuery.textScalerOf(context).scale(14) <=
+                                    14 &&
+                                parts.length <= 6
+                            ? 180
+                            : double.infinity,
+                      ),
+                      child: MetricBlock(
+                        semanticLabel: semantic,
+                        hue: value == null
+                            ? null
+                            : MileafDataDomain.journey.hue,
+                        value: value == null ? null : parts,
+                        unit: 'km',
+                        // 原型驾驶卡里程 32（.num 被覆盖成 32px）。
+                        scale: MetricValueScale.metricLg,
+                      ),
+                    ),
+                    if (_deltaSentence case final delta?)
+                      // Prism S05.5：比较句是次要注脚（13），与大数字的
+                      // 「数值 + 单位」主次分开，不再和读数抢字号。
+                      Text(
+                        delta,
+                        style: context.type.footnote.copyWith(
+                          color: context.colors.textFaint,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             if (chargeDates != null &&
                 chargeDates != window &&
                 (metric == _Metric.charge || metric == _Metric.cost))
@@ -1279,13 +1222,17 @@ class _OverviewPageState extends State<OverviewPage>
             // R21.4：原因只在上方状态条出现一次，卡内只留对象与去路。
             StateView(
               kind: StateViewKind.error,
+              compact: true,
               title: isCharging ? _chargingObject : _drivingObject,
               message: _switchMetric,
             )
           else
             StateView(
               kind: StateViewKind.empty,
-              title: messages.emptyMessage(isCharging ? '充电记录' : terms.trip),
+              compact: true,
+              title: messages.emptyMessage(
+                isCharging ? _chargingRecords : terms.trip,
+              ),
               message: _switchMetric,
             ),
         ],
@@ -1333,9 +1280,11 @@ class _OverviewPageState extends State<OverviewPage>
       final stamp = tickLabelAt(wallTimes, index);
       final isCost = metric == _Metric.cost;
       final decimals = metric == _Metric.net ? 0 : 1;
+      // 整数不拖尾零（「60 km」而不是「60.0 km」）：图表读数头在 390 屏
+      // 一行里要同时放日期与读数，尾零是纯占位。
       String text(num value) => isCost
           ? widget.currency.amountValue(value)
-          : value.toStringAsFixed(decimals);
+          : value.toStringAsFixed(decimals).replaceFirst(RegExp(r'\.0$'), '');
       String amount(num value) => isCost ? text(value) : '${text(value)} $unit';
       final valueText = raw == null ? '—' : text(raw);
       final unitText = raw == null || isCost ? null : unit;
@@ -1391,9 +1340,13 @@ class _OverviewPageState extends State<OverviewPage>
       // 仍取中性 reference。CL39 的 120ms 身份淡入由图表内部承担。
       hue: _metricHue,
       title: title,
+      // Prism：卡头已经写过「期间驾驶 + 区间」，图里不再重复一行标题。
+      showHeading: false,
       unit: unit,
       // R29：无数据时卡内只留一句人话，绘图区收起（CP02：不再出现「采样点」）。
-      emptyMessage: messages.emptyMessage(isCharging ? '充电记录' : terms.trip),
+      emptyMessage: messages.emptyMessage(
+        isCharging ? _chargingRecords : terms.trip,
+      ),
       times: wallTimes,
       semanticsLabel: '$title图表',
       series: [
@@ -1420,6 +1373,7 @@ class _OverviewPageState extends State<OverviewPage>
           ),
       ],
       selectedIndex: selected,
+      height: MileafLayout.rootChartHeight(context),
       activationIcon: isCharging ? MileafIconName.bolt : MileafIconName.route,
       activationLabel: window == null
           ? ''
@@ -1450,6 +1404,44 @@ class _OverviewPageState extends State<OverviewPage>
       // R29：读数头在绘图区之上，日期/数值/参照差分行各归其位；句子仍是
       // 唯一朗读来源（live region），页面不再自排读数块。
       readout: (index) => point(index).semantic,
+      // Prism S05.7：读数头收成一行「3月30日 32.9 km」，步进仍在行尾；
+      // 朗读句仍由上面的 readout 承担，不重复进语义树。
+      readoutBuilder: (index) {
+        final reading = point(index);
+        final unit = reading.unit;
+        final value = reading.value ?? '—';
+        final valueText = unit == null ? value : '$value $unit';
+        final valueStyle = context.type.body.copyWith(
+          color: context.colors.text,
+          fontWeight: MileafType.weightSemiBold,
+        );
+        final dateText = Text(
+          reading.day,
+          style: context.type.footnote.copyWith(
+            color: context.colors.textMuted,
+          ),
+        );
+        // Prism S05.5：大字号时读数头改为日期一行、读数一行，避免日期与
+        // 读数被挤在同一行里溢出。
+        if (MileafLayout.largeText(context)) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              dateText,
+              const SizedBox(height: MileafSpace.s4),
+              Text(valueText, style: valueStyle),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Flexible(child: dateText),
+            const SizedBox(width: MileafSpace.s8),
+            Flexible(child: Text(valueText, style: valueStyle)),
+          ],
+        );
+      },
       controls: _metricTabs(),
       note: metric == _Metric.cost ? _missingCostNote : null,
     );
@@ -1585,7 +1577,7 @@ class _OverviewPageState extends State<OverviewPage>
     ];
     return Padding(
       key: const ValueKey('overview-reading-plate'),
-      padding: const EdgeInsets.only(top: MileafSpace.s32),
+      padding: const EdgeInsets.only(top: MileafSpace.section),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1750,7 +1742,7 @@ class _OverviewPageState extends State<OverviewPage>
               title: '节奏',
               meta: '驾驶时间与单程',
               icon: MileafIconName.clock,
-              hue: MileafDataDomain.dwell.hue,
+              hue: MileafHue.plum,
               topic: 'usage',
             ),
             row(
@@ -1764,9 +1756,8 @@ class _OverviewPageState extends State<OverviewPage>
             row(
               title: '长期',
               meta: '续航与停放',
-              // CL01/CL12：这一行没有读数（本身是「续航与停放」的入口），
-              // 与统计根页的「长期」章节卡同构——中性 + battery 字形。
               icon: MileafIconName.battery,
+              hue: MileafHue.mutedPlum,
               topic: 'long',
             ),
           ]),
@@ -2212,14 +2203,7 @@ class _OverviewPageState extends State<OverviewPage>
                         onAction: () => loadStats('charging', force: true),
                       ),
                     _focusCard(),
-                    if (_compactOverview && data != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: MileafSpace.s16),
-                        child: MileafModuleCard(
-                          hue: MileafDataDomain.energy.hue,
-                          child: _todayStats(data!, false),
-                        ),
-                      ),
+                    if (data != null) _todaySection(data!),
                     if (driving != null || charging != null) _readingPlate(),
                     if (data != null) _recentSection(data!),
                     _continueSection(),

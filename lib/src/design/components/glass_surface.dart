@@ -184,16 +184,18 @@ class MileafGlassSurface extends StatelessWidget {
   }
 }
 
-Widget _glassBackdrop(Widget child) => BackdropFilter(
-  filter: ui.ImageFilter.compose(
-    outer: ui.ColorFilter.matrix(
-      saturationMatrix(MileafMaterialMetrics.glassSaturation),
-    ),
-    inner: ui.ImageFilter.blur(
-      sigmaX: MileafMaterialMetrics.glassBlur,
-      sigmaY: MileafMaterialMetrics.glassBlur,
-    ),
-  ),
+Widget _glassBackdrop(Widget child, {ui.ImageFilter? filter}) => BackdropFilter(
+  filter:
+      filter ??
+      ui.ImageFilter.compose(
+        outer: ui.ColorFilter.matrix(
+          saturationMatrix(MileafMaterialMetrics.glassSaturation),
+        ),
+        inner: ui.ImageFilter.blur(
+          sigmaX: MileafMaterialMetrics.glassBlur,
+          sigmaY: MileafMaterialMetrics.glassBlur,
+        ),
+      ),
   child: child,
 );
 
@@ -483,4 +485,62 @@ List<double> saturationMatrix(double saturation) {
     1,
     0,
   ];
+}
+
+/// V05 仅用于顶栏控件与菜单。独立于底栏玻璃，无色彩滤镜和受光渐变。
+class MileafControlLens extends StatelessWidget {
+  const MileafControlLens({
+    super.key,
+    required this.child,
+    required this.borderRadius,
+    this.forceSolid = false,
+  });
+  final Widget child;
+  final BorderRadius borderRadius;
+  final bool forceSolid;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final solid =
+        forceSolid ||
+        MediaQuery.highContrastOf(context) ||
+        (DisplayPreferencesScope.maybeOf(context)?.useSolidMaterial ?? true);
+    const blur = MileafMaterialMetrics.lensBlur;
+    final fill = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        color: solid ? colors.cardSurface() : colors.lens,
+        border: Border.all(
+          color: colors.lineStrong,
+          width: MileafStroke.painted,
+        ),
+      ),
+    );
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: CustomPaint(
+              painter: LiquidGlassShadowPainter(
+                borderRadius: borderRadius,
+                shadows: MileafElevation.lens,
+              ),
+              child: ClipRRect(
+                borderRadius: borderRadius,
+                child: solid
+                    ? fill
+                    : _glassBackdrop(
+                        fill,
+                        filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                      ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
 }

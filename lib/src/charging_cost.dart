@@ -6,6 +6,7 @@ import 'api.dart';
 import 'charging_detail_contract.g.dart' as dto;
 import 'charging_cost_contract.g.dart' as cost_dto;
 import 'copy/dates.dart' as copy;
+import 'copy/terms.dart' as terms;
 import 'currency.dart';
 import 'design/components/components.dart';
 import 'design/layout.dart';
@@ -136,18 +137,21 @@ String _amount(String value, CurrencySettings currency) =>
     };
 
 /// Keep each thousands group intact when a large amount wraps at 200%.
-/// P14：预估费用用 metricSm（R21.3 详情页读数口径）。
-Widget _amountText(BuildContext context, String value) => Semantics(
-  label: value,
-  child: ExcludeSemantics(
-    child: Wrap(
-      children: [
-        for (final match in RegExp(r'[^, ]+,?| ').allMatches(value))
-          Text(match.group(0)!, style: context.type.metricSm),
-      ],
-    ),
-  ),
-);
+Widget _amountText(BuildContext context, String value, {Color? color}) =>
+    Semantics(
+      label: value,
+      child: ExcludeSemantics(
+        child: Wrap(
+          children: [
+            for (final match in RegExp(r'[^, ]+,?| ').allMatches(value))
+              Text(
+                match.group(0)!,
+                style: context.type.metricSm.copyWith(color: color),
+              ),
+          ],
+        ),
+      ),
+    );
 
 Future<void> showChargingCostSheet(
   BuildContext context,
@@ -405,10 +409,10 @@ class _ChargingCostSheetState extends State<_ChargingCostSheet> {
   /// CP04：日期时间用共享格式化器输出（DF5 = DF1 + DF4）。
   String _recordWhen(dto.ChargingSessionDetail d) {
     final start = workspace.calendar!.local(d.startedAt);
-    // formatDay 只有同年/跨年两个分支（DF1）：参照日传 start 本身即得
-    // 「M月D日」（同年不带年），无今天/昨天分支，也没有年界边角。
-    final day = copy.formatDay(start, start);
-    return '$day ${copy.formatTime(start)}';
+    return copy.formatDayTime(
+      start,
+      workspace.calendar!.local(workspace.session.now()),
+    );
   }
 
   @override
@@ -420,8 +424,24 @@ class _ChargingCostSheetState extends State<_ChargingCostSheet> {
     final energy = d == null
         ? null
         : _billingEnergy(d.energyAddedKwh, d.energyUsedKwh);
-    final p = price;
+    final place = d?.location.displayName?.trim() ?? '';
+    final unitPrice = price;
+    final estimate = unitPrice == null || energy == null
+        ? null
+        : energy.money(unitPrice);
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final theme = Theme.of(context);
+    final inputSize = theme.typography.englishLike.bodyLarge!.fontSize!;
+    final inputPadding = theme.inputDecorationTheme.contentPadding!.vertical;
+    final inputStyle = type.body.copyWith(
+      fontSize: inputSize,
+      height: (MileafSpace.inputMinHeight - inputPadding) / inputSize,
+    );
+    final costHue = MileafDataDomain.cost.hue;
+    final energyHue = MileafDataDomain.energy.hue;
     final unit = '${widget.currency.code ?? '账本币种'}/kWh';
+    final priceLabel = '单价（$unit）';
     final gap8 = const SizedBox(height: MileafSpace.s8);
     return PopScope(
       canPop: !saving,
@@ -432,179 +452,216 @@ class _ChargingCostSheetState extends State<_ChargingCostSheet> {
           if (!saving && dragDistance > MileafSpace.s32) Navigator.pop(context);
         },
         child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: MileafSheetFrame(
-            title: '补录费用',
-            // P14/R28：费用表单属高内容弹层，用贴边样式（顶部 28、不透明）。
-            style: MileafSheetStyle.edge,
-            onClose: () {
-              if (!saving) Navigator.pop(context);
-            },
-            closeEnabled: !saving,
-            closeLabel: '关闭费用补录',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                gap8,
-                if (loading) Text('正在读取本次充电…', style: type.body),
-                if (d != null) ...[
-                  // P14 记录块：地点 headline、日期时间 subheadline（CP04 共享
-                  // 格式化器）、记录编号进记录信息（CP09 不再用「充电 #N」）。
-                  Text(d.location.displayName ?? '未知地点', style: type.headline),
-                  const SizedBox(height: MileafSpace.s4),
-                  Text(
-                    _recordWhen(d),
-                    style: type.subheadline.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: MileafSpace.s4),
-                  Text(
-                    '记录编号 ${d.id}',
-                    style: type.subheadline.copyWith(
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: MileafSpace.s24),
-                  Text('单价（$unit）', style: type.subheadline),
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: MediaQuery(
+            data: media.copyWith(
+              size: Size(media.size.width, media.size.height - keyboard),
+              viewInsets: media.viewInsets.copyWith(bottom: 0),
+            ),
+            child: MileafSheetFrame(
+              title: '补录费用',
+              // P14/R28：费用表单属高内容弹层，用贴边样式（顶部 28、不透明）。
+              style: MileafSheetStyle.edge,
+              onClose: () {
+                if (!saving) Navigator.pop(context);
+              },
+              closeEnabled: !saving,
+              closeLabel: '关闭费用补录',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   gap8,
-                  Semantics(
-                    label: '单价（$unit）',
-                    child: TextField(
-                      controller: input,
-                      focusNode: focus,
-                      enabled: !saving && !loading && !terminal,
-                      style: type.body,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textInputAction: TextInputAction.done,
-                      onEditingComplete: () => focus.unfocus(),
-                      onChanged: (_) => setState(() {
-                        fieldError = null;
-                      }),
-                      decoration: InputDecoration(
-                        hintText: '请输入单价',
-                        constraints: const BoxConstraints(
-                          minHeight: MileafSpace.inputMinHeight,
-                        ),
-                        errorText:
-                            fieldError ??
-                            (showValidation ? _priceError(input.text) : null),
-                        errorStyle: type.body.copyWith(
-                          fontSize: MileafType.detailSize,
-                          color: colors.error,
-                        ),
-                        errorMaxLines: 4,
+                  if (loading)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text('正在读取本次充电…', style: type.body),
+                    ),
+                  if (d != null) ...[
+                    // P14 记录块：地点 headline、日期时间 subheadline（CP04 共享
+                    // 格式化器）、记录编号进记录信息（CP09 不再用「充电 #N」）。
+                    Text(place.isEmpty ? '未知地点' : place, style: type.headline),
+                    const SizedBox(height: MileafSpace.s4),
+                    Text(
+                      _recordWhen(d),
+                      style: type.subheadline.copyWith(
+                        color: colors.textSecondary,
                       ),
                     ),
-                  ),
-                  gap8,
-                  Text(
-                    widget.currency.code == null
-                        ? '请按 TeslaMate 原账本币种填写；当前未配置币种标签。'
-                        : '币种标签来自本机设置，请与 TeslaMate 原账本保持一致。',
-                    style: type.footnote.copyWith(color: colors.textMuted),
-                  ),
-                  const SizedBox(height: MileafSpace.section),
-                  Text(
-                    '计费电量 ${energy?.canonical ?? '—'} kWh',
-                    style: type.body,
-                  ),
-                  const SizedBox(height: MileafSpace.s4),
-                  Text(
-                    '按两类电量的较大可用值计费，最终费用以服务端为准。',
-                    style: type.footnote.copyWith(color: colors.textMuted),
-                  ),
-                  const SizedBox(height: MileafSpace.s12),
-                  Text(
-                    '预估费用',
-                    style: type.subheadline.copyWith(color: colors.textMuted),
-                  ),
-                  gap8,
-                  _amountText(
-                    context,
-                    p == null || energy == null
-                        ? '—'
-                        : _amount(energy.money(p), widget.currency),
-                  ),
-                  if (widget.currency.code == null) ...[
+                    const SizedBox(height: MileafSpace.s4),
+                    Text(
+                      '记录编号 ${d.id}',
+                      style: type.subheadline.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: MileafSpace.s20),
+                    ExcludeSemantics(
+                      child: Text(priceLabel, style: type.subheadline),
+                    ),
+                    gap8,
+                    Semantics(
+                      label: '${terms.charging}$priceLabel',
+                      child: TextField(
+                        controller: input,
+                        focusNode: focus,
+                        enabled: !saving && !loading && !terminal,
+                        style: inputStyle,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        onEditingComplete: () => focus.unfocus(),
+                        onChanged: (_) => setState(() {
+                          fieldError = null;
+                        }),
+                        decoration: InputDecoration(
+                          hintText: '请输入单价',
+                          hintStyle: inputStyle.copyWith(
+                            color: colors.textFaint,
+                          ),
+                          errorText:
+                              fieldError ??
+                              (showValidation ? _priceError(input.text) : null),
+                          errorMaxLines: 4,
+                        ),
+                      ),
+                    ),
                     gap8,
                     Text(
-                      '币种未记录',
-                      style: type.body.copyWith(color: colors.textMuted),
+                      widget.currency.code == null
+                          ? '请按 TeslaMate 原账本币种填写；当前未配置币种标签。'
+                          : '币种标签来自本机设置，请与 TeslaMate 原账本保持一致。',
+                      style: type.footnote.copyWith(color: colors.textMuted),
                     ),
-                  ],
-                  if (p != null &&
-                      energy != null &&
-                      energy.money(p) == '0.00') ...[
-                    gap8,
+                    const SizedBox(height: MileafSpace.section),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '计费电量 ',
+                            style: type.body.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                          TextSpan(
+                            text: energy?.canonical ?? '—',
+                            style: type.body.copyWith(
+                              color: energy == null
+                                  ? colors.textMuted
+                                  : energyHue.strong(colors),
+                              fontWeight: MileafType.weightSemiBold,
+                            ),
+                          ),
+                          TextSpan(
+                            text: ' kWh',
+                            style: type.body.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: MileafSpace.s4),
                     Text(
-                      p.units == BigInt.zero ? '将记录为免费充电' : '费用按两位小数四舍五入',
-                      style: type.body,
+                      '按两类电量的较大可用值计费，最终费用以服务端为准。',
+                      style: type.footnote.copyWith(color: colors.textMuted),
                     ),
+                    const SizedBox(height: MileafSpace.s12),
+                    Text(
+                      '预估费用',
+                      style: type.subheadline.copyWith(color: colors.textMuted),
+                    ),
+                    gap8,
+                    _amountText(
+                      context,
+                      estimate == null
+                          ? '—'
+                          : _amount(estimate, widget.currency),
+                      color: estimate != null
+                          ? costHue.strong(colors)
+                          : colors.textMuted,
+                    ),
+                    if (widget.currency.code == null) ...[
+                      gap8,
+                      Text(
+                        '币种未记录',
+                        style: type.body.copyWith(color: colors.textMuted),
+                      ),
+                    ],
+                    if (unitPrice != null && estimate == '0.00') ...[
+                      gap8,
+                      Text(
+                        unitPrice.units == BigInt.zero
+                            ? '将记录为免费充电'
+                            : '费用按两位小数四舍五入',
+                        style: type.body,
+                      ),
+                    ],
+                    const SizedBox(height: MileafSpace.s20),
+                    Text('仅补录本次充电。保存后无法在 App 中修改；单价不会设为默认值。', style: type.body),
                   ],
-                  const SizedBox(height: MileafSpace.s24),
-                  Text('仅补录本次充电。保存后无法在 App 中修改；单价不会设为默认值。', style: type.body),
-                  const SizedBox(height: MileafSpace.s12),
+                  if (error != null || saving)
+                    const SizedBox(height: MileafSpace.s12),
+                  if (error != null)
+                    InlineBanner(
+                      key: ValueKey(error),
+                      message: error!,
+                      tone: terminal
+                          ? BannerTone.neutral
+                          : uncertain || eligible && !blocked
+                          ? BannerTone.warning
+                          : BannerTone.error,
+                    ),
+                  if (saving)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text('正在补录费用…', style: type.body),
+                    ),
+                  if (error == null) const SizedBox(height: MileafSpace.s12),
+                  if (terminal)
+                    MileafButton(
+                      label: '关闭',
+                      expand: true,
+                      onPressed: () => Navigator.pop(context),
+                    )
+                  else if (uncertain)
+                    MileafButton(
+                      label: '查询最新结果',
+                      icon: MileafActionIcon.refresh,
+                      expand: true,
+                      loading:
+                          loading && !MediaQuery.disableAnimationsOf(context),
+                      onPressed: loading ? null : () => read(recovery: true),
+                    )
+                  else if (blocked || d == null && !loading)
+                    MileafButton(
+                      label: blocked ? '重新检查' : '重试读取',
+                      icon: MileafActionIcon.retry,
+                      loading:
+                          loading && !MediaQuery.disableAnimationsOf(context),
+                      expand: true,
+                      onPressed: loading ? null : read,
+                    )
+                  else if (d != null)
+                    MileafButton(
+                      label: '确认补录',
+                      icon: MileafActionIcon.save,
+                      expand: true,
+                      loading:
+                          saving && !MediaQuery.disableAnimationsOf(context),
+                      onPressed:
+                          !saving &&
+                              !loading &&
+                              fieldError == null &&
+                              unitPrice != null &&
+                              eligible
+                          ? submit
+                          : null,
+                    ),
                 ],
-                if (error != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error!,
-                      style: type.body.copyWith(
-                        color: uncertain || terminal
-                            ? colors.textMuted
-                            : colors.error,
-                      ),
-                    ),
-                  ),
-                if (saving)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text('正在补录费用…', style: type.body),
-                  ),
-                const SizedBox(height: MileafSpace.s12),
-                if (terminal)
-                  MileafButton(
-                    label: '关闭',
-                    expand: true,
-                    onPressed: () => Navigator.pop(context),
-                  )
-                else if (uncertain)
-                  MileafButton(
-                    label: '查询最新结果',
-                    expand: true,
-                    loading:
-                        loading && !MediaQuery.disableAnimationsOf(context),
-                    onPressed: loading ? null : () => read(recovery: true),
-                  )
-                else if (blocked || d == null && !loading)
-                  MileafButton(
-                    label: blocked ? '重新检查' : '重试读取',
-                    expand: true,
-                    onPressed: read,
-                  )
-                else if (d != null)
-                  MileafButton(
-                    label: '确认补录',
-                    expand: true,
-                    loading: saving && !MediaQuery.disableAnimationsOf(context),
-                    onPressed:
-                        !saving &&
-                            !loading &&
-                            fieldError == null &&
-                            p != null &&
-                            eligible
-                        ? submit
-                        : null,
-                  ),
-              ],
+              ),
             ),
           ),
         ),

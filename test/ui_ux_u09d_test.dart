@@ -124,13 +124,6 @@ Future<void> openU09d(WidgetTester tester, http.Client client) async {
   );
   await tester.tap(find.text('长期').hitTestable());
   await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.text('展开长期续航').hitTestable(),
-    100,
-    scrollable: find.byType(Scrollable).last,
-  );
-  await tester.tap(find.text('展开长期续航').hitTestable());
-  await tester.pumpAndSettle();
 }
 
 Semantics? plotSemantics(WidgetTester tester, Finder finder) =>
@@ -204,6 +197,8 @@ void main() {
     // 由空态 message 行保留。
     expect(find.text('这段时间没有有效续航样本'), findsOneWidget);
     expect(find.text('有效样本不足时不推算额定续航。'), findsOneWidget);
+    expect(find.text('12个月'), findsOneWidget);
+    expect(find.text('技术详情'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -232,7 +227,17 @@ void main() {
     }
     // 提示词四：200%下步进圆钮除尺寸外还需真实点按可达，读值随之变化。
     final prev = stepButton(MileafChartGrammar.previousStep);
-    await tester.scrollUntilVisible(prev.hitTestable(), 100);
+    await tester.scrollUntilVisible(
+      prev.hitTestable(),
+      100,
+      scrollable: find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
     await tester.tap(prev);
     await tester.pumpAndSettle();
     expect(find.textContaining('440.0 km'), findsWidgets);
@@ -357,13 +362,6 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.tap(find.text('长期').first);
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('展开长期续航').hitTestable(),
-        100,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.tap(find.text('展开长期续航').first);
       await tester.pumpAndSettle();
       Future<void> save(String camera) async {
         final path = '$output/gallery/$name-$camera.png';

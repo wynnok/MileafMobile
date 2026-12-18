@@ -12,6 +12,7 @@ import 'package:mileaf/src/appearance.dart';
 import 'package:mileaf/src/currency.dart';
 import 'package:mileaf/src/design/brand_mark.dart';
 import 'package:mileaf/src/design/components/components.dart';
+import 'package:mileaf/src/design/icons.dart';
 import 'package:mileaf/src/design/semantic.dart';
 import 'package:mileaf/src/design/tokens.dart';
 import 'package:mileaf/src/design/theme.dart';
@@ -37,13 +38,27 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('外观'));
       await tester.pumpAndSettle();
-      final surface = tester.widget<MileafGlassSurface>(
+      final surface = tester.widget<DecoratedBox>(
         find.byKey(const ValueKey('sheet-surface')),
       );
+      final decoration = surface.decoration as BoxDecoration;
       expect(
-        surface.borderRadius,
+        decoration.borderRadius,
         BorderRadius.circular(MileafRadius.sheet),
         reason: 'R28 浮动弹层四角 28',
+      );
+      expect(
+        decoration.color,
+        const MileafColors.light().surfaceRaised,
+        reason: 'V05 弹层使用不透明表面，不扩展玻璃',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MileafSheetFrame),
+          matching: find.byType(MileafGroupCard),
+        ),
+        findsNothing,
+        reason: 'S06.5 弹层内不再套卡片描边',
       );
       expect(
         find.byType(MileafSelectionList<MileafAppearance>),
@@ -80,7 +95,9 @@ void main() {
   });
 
   group('P13 接入页单任务排版', () {
-    testWidgets('连接页：品牌 → title2 → 说明 → 输入 → 主按钮顺序，左对齐', (tester) async {
+    testWidgets('连接页：品牌 → largeTitle → 说明 → 表单卡（输入 + 主按钮）顺序，左对齐', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MileafApp(
           client: MockClient(
@@ -92,14 +109,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       final brand = tester.getTopLeft(find.byType(MileafWordmark));
-      // 正文 title2：限定在内容区内，避开导航栏同名标题。
-      final title = tester.getTopLeft(
-        find.byWidgetPredicate(
-          (w) =>
-              w is Text &&
-              w.data == '连接你的站点' &&
-              w.style?.fontSize == MileafType.title2Size,
-        ),
+      // 正文大标题（Prism S15.5）：品牌区下方，避开导航栏同名标题。
+      final titleFinder = find.byWidgetPredicate(
+        (w) =>
+            w is Text &&
+            w.data == '连接你的站点' &&
+            w.style?.fontSize == MileafType.largeTitleSize,
+      );
+      final title = tester.getTopLeft(titleFinder);
+      // 根页只有一条页面标题：正文 largeTitle；页栏不再叠一条同名标题。
+      expect(find.text('连接你的站点'), findsOneWidget);
+      expect(
+        tester.widget<Text>(titleFinder).style?.fontWeight,
+        MileafType.weightSemiBold,
       );
       final hint = tester.getTopLeft(
         find.textContaining('输入自托管 Mileaf Server'),
@@ -112,7 +134,7 @@ void main() {
       expect(title.dy, lessThan(hint.dy));
       expect(hint.dy, lessThan(field.dy));
       expect(field.dy, lessThan(button.dy));
-      // 左对齐：品牌与 title2 同一起始线（允许字面基线的 1px 差）。
+      // 左对齐：品牌与大标题同一起始线（允许字面基线的 1px 差）。
       expect((title.dx - brand.dx).abs(), lessThan(1));
       // HTTPS 帮助是输入的 footnote（R27）：输入框下方、主按钮上方。
       final https = tester.getTopLeft(
@@ -120,6 +142,22 @@ void main() {
       );
       expect(https.dy, greaterThan(field.dy));
       expect(https.dy, lessThan(button.dy));
+      // Prism S15.5 表单卡层级：输入与主按钮同属一张普通模块卡（非焦点卡）。
+      final cardFinder = find.ancestor(
+        of: find.byType(TextFormField),
+        matching: find.byType(MileafModuleCard),
+      );
+      expect(cardFinder, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.widgetWithText(MileafButton, '检查连接'),
+          matching: find.byType(MileafModuleCard),
+        ),
+        findsOneWidget,
+      );
+      final card = tester.widget<MileafModuleCard>(cardFinder);
+      expect(card.emphasis, MileafCardEmphasis.field);
+      expect(card.hue, isNull);
     });
 
     testWidgets('登录页：title2 与主按钮胶囊，处理中保留文字', (tester) async {
@@ -147,8 +185,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('登录此站点'));
       await tester.pumpAndSettle();
-      // P13：正文 title2 与导航标题并存（同一常量，文案一字不差）。
-      expect(find.text('登录行笺'), findsNWidgets(2));
+      // P13/S15.6：二级页标题只由页栏承担（title2 22/600），正文不重复。
+      expect(find.text('登录行笺'), findsOneWidget);
+      // 标题在二级导航行里 → 由 MileafNavigationRow 统一给 title2 22/600。
+      expect(
+        find.ancestor(
+          of: find.text('登录行笺'),
+          matching: find.byType(MileafNavigationRow),
+        ),
+        findsOneWidget,
+      );
       expect(find.widgetWithText(MileafButton, '登录'), findsOneWidget);
       expect(find.widgetWithText(MileafButton, '首次设置站点口令'), findsOneWidget);
       await tester.enterText(find.byType(TextFormField), 'test-password');
@@ -191,7 +237,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('首次设置站点口令'));
       await tester.pumpAndSettle();
-      expect(find.text('初始化站点'), findsNWidgets(2));
+      expect(find.text('初始化站点'), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('初始化站点'),
+          matching: find.byType(MileafNavigationRow),
+        ),
+        findsOneWidget,
+      );
       final fieldTop = tester.getTopLeft(
         find.widgetWithText(TextFormField, '新站点口令'),
       );
@@ -203,7 +256,7 @@ void main() {
       expect(button.dy, lessThan(back.dy));
     });
 
-    testWidgets('连接管理：动作行收进分组卡，退出此设备为次按钮', (tester) async {
+    testWidgets('连接管理：动作行收进分组卡，退出此设备为独立危险行', (tester) async {
       await pumpShell(tester);
       await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();
@@ -219,7 +272,58 @@ void main() {
           reason: label,
         );
       }
-      expect(find.widgetWithText(MileafButton, '退出此设备'), findsOneWidget);
+      final connectionCard = find.ancestor(
+        of: find.text('更换连接'),
+        matching: find.byType(MileafGroupCard),
+      );
+      final actionIcons = tester
+          .widgetList<MileafIcon>(
+            find.descendant(
+              of: connectionCard,
+              matching: find.byType(MileafIcon),
+            ),
+          )
+          .where(
+            (icon) =>
+                icon.name == MileafIconName.mapPin ||
+                icon.name == MileafIconName.refresh,
+          )
+          .toList();
+      expect(actionIcons.map((icon) => icon.name), [
+        MileafIconName.mapPin,
+        MileafIconName.refresh,
+      ]);
+      expect(
+        actionIcons.map((icon) => icon.color),
+        everyElement(const MileafColors.light().textSecondary),
+        reason: 'S15.7: connection actions use neutral icons',
+      );
+      expect(
+        find.descendant(
+          of: connectionCard,
+          matching: find.byType(MileafIconBadge),
+        ),
+        findsNothing,
+        reason: 'S15.7: categorical color badges are reserved for settings',
+      );
+      // P11：退出是独立分组里的破坏性行，红色标题 + 图标底座，而不是次按钮。
+      expect(find.widgetWithText(MileafButton, '退出此设备'), findsNothing);
+      final exitRow = find.widgetWithText(MileafGroupRow, '退出此设备');
+      expect(exitRow, findsOneWidget);
+      expect(
+        tester.widget<MileafGroupRow>(exitRow).destructive,
+        isTrue,
+        reason: '危险操作走 destructive 语义',
+      );
+      expect(
+        tester.widget<Text>(find.text('退出此设备')).style?.color,
+        const MileafColors.light().error,
+      );
+      expect(
+        find.byType(MileafGroupCard),
+        findsNWidgets(2),
+        reason: '当前连接与本机访问分成两张卡，危险项与普通项分区',
+      );
       expect(
         find.text('验证新连接和车辆成功后才替换；失败时保留当前连接。'),
         findsNothing,
@@ -250,7 +354,6 @@ void main() {
         const BorderRadius.vertical(top: Radius.circular(MileafRadius.sheet)),
         reason: 'R28 贴边弹层只顶部 28',
       );
-      // 记录块：地点 headline、日期 subheadline（CP04 共享格式化器）。
       final location = tester.widget<Text>(
         find.descendant(
           of: find.byType(MileafSheetFrame),
@@ -263,12 +366,31 @@ void main() {
       // 输入单价后预估费用出现（R27/R31：输入即预估）。
       await tester.enterText(find.byType(TextField), '1.25');
       await tester.pumpAndSettle();
-      // P14：单价标签为「单价（CNY/kWh）」，不再有独立单位行。
+      // P14：输入标签携带费用对象和币种单位，不再有独立单位行。
       expect(find.text('单价（CNY/kWh）'), findsOneWidget);
       expect(find.text('CNY / kWh'), findsNothing);
-      // 预估费用为 metricSm（R21.3）。
       final estimate = tester.widget<Text>(find.text('¥27.50'));
       expect(estimate.style?.fontSize, MileafType.metricSmSize);
+      expect(
+        find.descendant(
+          of: find.byType(MileafSheetFrame),
+          matching: find.byType(Divider),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(
+          of: find.text('¥27.50'),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration! as BoxDecoration).color ==
+                    const MileafColors.light().canvas,
+          ),
+        ),
+        findsNothing,
+      );
       // CP12 冻结后果说明逐字保留。
       expect(find.text('仅补录本次充电。保存后无法在 App 中修改；单价不会设为默认值。'), findsOneWidget);
       expect(find.text('按两类电量的较大可用值计费，最终费用以服务端为准。'), findsOneWidget);

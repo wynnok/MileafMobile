@@ -23,7 +23,10 @@ void main() {
     testWidgets('概览焦点卡间距为 12', (tester) async {
       await _pumpApp(tester); // 概览是首屏。
       expect(find.byType(MileafPeriodHeader), findsOneWidget);
-      expect(_headerToValueGap(tester), MileafSpace.s12);
+      expect(
+        _headerToValueGap(tester, scale: MetricValueScale.metricLg),
+        MileafSpace.s12,
+      );
     });
 
     testWidgets('行程焦点卡间距为 12', (tester) async {
@@ -78,8 +81,11 @@ Future<void> _pumpApp(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// 焦点卡内：卡头底 → metricLg 主值顶的垂直间距。
-double _headerToValueGap(WidgetTester tester) {
+/// 焦点卡内：卡头底 → 焦点主值顶的垂直间距。
+double _headerToValueGap(
+  WidgetTester tester, {
+  MetricValueScale scale = MetricValueScale.display,
+}) {
   final card = find
       .ancestor(
         of: find.byType(MileafPeriodHeader),
@@ -93,7 +99,7 @@ double _headerToValueGap(WidgetTester tester) {
       .descendant(
         of: card,
         matching: find.byWidgetPredicate(
-          (w) => w is MetricBlock && w.scale == MetricValueScale.metricLg,
+          (w) => w is MetricBlock && w.scale == scale,
         ),
       )
       .first;

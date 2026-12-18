@@ -11,7 +11,9 @@ import 'module.dart';
 
 /// The three numeric tiers allowed for a result. Values never shrink below
 /// `metricMd` (24) at large text sizes.
-enum MetricValueScale { display, metricLg, metricMd, metricSm }
+///
+/// `range` 是 Prism 概览车况卡的核心续航档（44/600，ADR 0023 §5.5）。
+enum MetricValueScale { range, display, metricLg, metricMd, metricSm }
 
 /// Numeric result with its unit, rendered as one `TextSpan` per part and
 /// measured before drawing so 200% text reflows instead of clipping.
@@ -52,41 +54,75 @@ class _MileafNumberState extends State<MileafNumber> {
     // A missing value must not become a giant em-dash bar in display size.
     if (widget.value == null) return [type.metricMd];
     final all = switch (widget.scale) {
+      MetricValueScale.range => [
+        type.range,
+        type.display,
+        type.metricLg,
+        type.metricMd,
+      ],
       MetricValueScale.display => [type.display, type.metricLg, type.metricMd],
       MetricValueScale.metricLg => [type.metricLg, type.metricMd],
       MetricValueScale.metricMd => [type.metricMd],
       MetricValueScale.metricSm => [type.metricSm],
     };
+    if (MileafModuleCard.onSolid(context) &&
+        MileafLayout.largeText(context) &&
+        (widget.scale == MetricValueScale.display ||
+            widget.scale == MetricValueScale.range)) {
+      return all.skip(1).toList();
+    }
     return all;
   }
 
+  // Prism S03.3：单位按读数档位配对，不抢读数。原型 .num small 为 16/500，
+  // 专题卡 21 的读数配 13/500，19 的三列指标配 12/400。
   TextStyle _unitStyle(BuildContext context) => switch (widget.scale) {
-    MetricValueScale.display => context.type.body,
-    _ => context.type.subheadline,
+    MetricValueScale.range ||
+    MetricValueScale.display ||
+    MetricValueScale.metricLg => context.type.body.copyWith(
+      fontSize: 16,
+      fontWeight: MileafType.weightMedium,
+    ),
+    MetricValueScale.metricMd => context.type.footnote.copyWith(
+      fontWeight: MileafType.weightMedium,
+    ),
+    MetricValueScale.metricSm => context.type.caption,
   };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final numberColor =
-        widget.color ?? (widget.onHero ? colors.heroText : colors.text);
+    final solid = MileafModuleCard.onSolid(context);
+    final numberColor = solid
+        ? colors.text
+        : widget.color ?? (widget.onHero ? colors.heroText : colors.text);
     final resolvedUnit = widget.unit == null || widget.unit!.isEmpty
         ? null
         : widget.unit;
     final text = widget.value ?? '—';
     final unitStyle = _unitStyle(context).copyWith(
-      color:
-          widget.unitColor ??
-          (widget.onHero ? colors.heroMuted : colors.textSecondary),
+      color: solid
+          ? colors.textMuted
+          : widget.unitColor ??
+                (widget.onHero ? colors.heroMuted : colors.textSecondary),
     );
+    // 原型里 km / kWh 与读数的间距是 .num small 的 5px 外边距；% 属于读数
+    // 本身的一部分，贴着数字不空格（「92%」而非「92 %」）。
+    final unitText = resolvedUnit == null
+        ? null
+        : resolvedUnit.startsWith('%')
+        ? resolvedUnit
+        : ' $resolvedUnit';
     final textScaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
         // R21.5：数值与单位永不拆行。放不下时由网格先改两列、再改一列；
-        // 这里只保留单行，在最窄一档自然截断，不再把单位折到第二行。
-        var chosen = _tiers(context).last;
-        for (final tier in _tiers(context)) {
+        // 实色卡最窄档仍放不下时允许横滚完整读数。
+        var fits = false;
+        final tiers = _tiers(context);
+        var chosen = tiers.last;
+        for (final tier in tiers) {
           final candidate = tier.copyWith(color: numberColor);
           if (!maxWidth.isFinite) {
             chosen = candidate;
@@ -97,20 +133,20 @@ class _MileafNumberState extends State<MileafNumber> {
               text: text,
               style: candidate,
               children: [
-                if (resolvedUnit != null)
-                  TextSpan(text: ' $resolvedUnit', style: unitStyle),
+                if (unitText != null)
+                  TextSpan(text: unitText, style: unitStyle),
               ],
             ),
             textDirection: TextDirection.ltr,
             textScaler: textScaler,
             maxLines: 1,
           )..layout();
-          final fits = painter.width <= maxWidth + .5;
+          fits = painter.width <= maxWidth + .5;
           painter.dispose();
           chosen = candidate;
           if (fits) break;
         }
-        return AnimatedSwitcher(
+        final reading = AnimatedSwitcher(
           // M08/PD13：焦点值内容变更 120ms 交叉淡化；减动效归零后直接切换。
           duration: MileafLayout.motion(context, MileafDurations.value),
           switchInCurve: MileafCurves.fade,
@@ -136,14 +172,21 @@ class _MileafNumberState extends State<MileafNumber> {
               text: text,
               style: chosen,
               children: [
-                if (resolvedUnit != null)
-                  TextSpan(text: ' $resolvedUnit', style: unitStyle),
+                if (unitText != null)
+                  TextSpan(text: unitText, style: unitStyle),
               ],
             ),
             textAlign: widget.alignEnd ? TextAlign.end : TextAlign.start,
             maxLines: 1,
           ),
         );
+        if (solid && maxWidth.isFinite && !fits) {
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: reading,
+          );
+        }
+        return reading;
       },
     );
   }
@@ -288,6 +331,210 @@ class MetricBlock extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Prism §5.6 的三列数据：标签 13/次要文字在上，读数 19/600 在下。
+///
+/// 与 [MetricBlock] 的差别只在层级：这是卡片内成组读数的一列（行程记录、
+/// 充电记录、汇总卡），标签更弱、读数更小，因此不抢焦点卡的大号主值。
+class MetricColumn extends StatelessWidget {
+  const MetricColumn({
+    super.key,
+    required this.label,
+    this.value,
+    this.unit,
+    this.hue,
+    this.color,
+    this.labelColor,
+    this.semanticLabel,
+    this.note,
+    this.alignEnd = false,
+    this.inlineWhenLarge = false,
+  });
+
+  final String label;
+  final String? value;
+  final String? unit;
+
+  /// 给了色相就把读数染成 hue.strong（洗色卡内）或 hue.solid（画布上）。
+  final MileafHue? hue;
+  final Color? color;
+  final Color? labelColor;
+  final String? semanticLabel;
+
+  /// 单位口径旁注（如「币种未记录」），排在读数下一行。
+  final String? note;
+  final bool alignEnd;
+
+  /// 大字纵排时，允许标签与完整读数并排，宽度不足则自然换行。
+  final bool inlineWhenLarge;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final type = context.type;
+    // 同一 [MetricStrip] 里只要有一列带旁注，所有列都留出旁注行高：
+    // 三列读数落在同一条基线上，不会因为一列多一行而高矮不齐。
+    final reserveNote = _MetricStripNoteScope.maybeOf(context);
+    final tone =
+        color ??
+        (value == null
+            ? null
+            : MileafCardSurfaceScope.contains(context)
+            ? hue?.strong(colors)
+            : hue?.solid(colors));
+    final title = Text(
+      label,
+      maxLines: MileafModuleCard.onSolid(context) ? null : 1,
+      overflow: MileafModuleCard.onSolid(context)
+          ? TextOverflow.visible
+          : TextOverflow.ellipsis,
+      textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+      style: type.footnote.copyWith(
+        color: MileafModuleCard.onSolid(context)
+            ? colors.textMuted
+            : labelColor ?? colors.textMuted,
+      ),
+    );
+    final reading = MileafNumber(
+      value: value,
+      unit: unit,
+      scale: MetricValueScale.metricSm,
+      alignEnd: alignEnd,
+      color: tone,
+    );
+    return Semantics(
+      container: true,
+      label: _spoken(),
+      excludeSemantics: true,
+      child:
+          inlineWhenLarge &&
+              MileafLayout.largeText(context) &&
+              note == null &&
+              !reserveNote
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: MileafSpace.s8,
+              runSpacing: MileafSpace.s4,
+              children: [title, reading],
+            )
+          : Column(
+              crossAxisAlignment: alignEnd
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                const SizedBox(height: MileafSpace.s4),
+                reading,
+                if (note case final text?) ...[
+                  const SizedBox(height: MileafSpace.s4),
+                  Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+                    style: type.caption.copyWith(color: colors.textMuted),
+                  ),
+                ] else if (reserveNote) ...[
+                  const SizedBox(height: MileafSpace.s4),
+                  const SizedBox(height: MileafType.captionHeight),
+                ],
+              ],
+            ),
+    );
+  }
+
+  String _spoken() {
+    if (semanticLabel != null) return semanticLabel!;
+    final number = value ?? '—';
+    final suffix = unit == null || value == null ? '' : ' $unit';
+    final extra = note == null ? '' : '，$note';
+    return '$label $number$suffix$extra';
+  }
+}
+
+/// 一列 [MetricColumn] 的横向条带；列间画发丝分隔（Prism §5.6）。
+///
+/// 大字下退化为纵向堆叠，分隔线同时转成行间线，避免大字号时三列挤压。
+class MetricStrip extends StatelessWidget {
+  const MetricStrip({
+    super.key,
+    required this.children,
+    this.dividers = true,
+    this.spacing = MileafSpace.s12,
+  });
+
+  final List<Widget> children;
+  final bool dividers;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final line = SizedBox(
+      width: MileafStroke.painted,
+      height: MileafSpace.s32,
+      child: ColoredBox(color: colors.lineStrong),
+    );
+    final reserveNote = children.any(
+      (child) => child is MetricColumn && child.note != null,
+    );
+    final body = _buildBody(context, colors, line);
+    return _MetricStripNoteScope(reserve: reserveNote, child: body);
+  }
+
+  Widget _buildBody(BuildContext context, MileafColors colors, Widget line) {
+    if (MileafLayout.largeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0 && dividers) ...[
+              SizedBox(height: spacing),
+              Container(height: MileafStroke.painted, color: colors.lineStrong),
+              SizedBox(height: spacing),
+            ] else if (index > 0)
+              SizedBox(height: spacing),
+            children[index],
+          ],
+        ],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var index = 0; index < children.length; index++) ...[
+          if (index > 0 && dividers)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: spacing),
+              child: line,
+            )
+          else if (index > 0)
+            SizedBox(width: spacing),
+          Expanded(child: children[index]),
+        ],
+      ],
+    );
+  }
+}
+
+/// 把「这一条读数带里有一列带旁注」传给每一列，用于保留统一的旁注行高。
+class _MetricStripNoteScope extends InheritedWidget {
+  const _MetricStripNoteScope({required this.reserve, required super.child});
+
+  final bool reserve;
+
+  static bool maybeOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_MetricStripNoteScope>()
+          ?.reserve ??
+      false;
+
+  @override
+  bool updateShouldNotify(_MetricStripNoteScope oldWidget) =>
+      reserve != oldWidget.reserve;
 }
 
 /// 数值网格（R21.5）。

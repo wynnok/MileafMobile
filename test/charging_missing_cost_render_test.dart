@@ -15,6 +15,8 @@ import 'package:mileaf/src/currency.dart';
 import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/workspace.dart';
 
+import 'charging_cost_test.dart'
+    show CostSite, pumpCostApp, openCostSheet, tapCostAction;
 import 'support/c_fixture.dart' show cNow, cSite;
 import 'support/c_gallery_client.dart';
 import 'support/render_fonts.dart';
@@ -45,23 +47,48 @@ class _CurrencyStore implements CurrencyPreferenceStore {
   Future<void> write(String site, String? code) async {}
 }
 
-/// C 系列夹具的缺费变体：列表只有一条已结束记录，把它置空代表「已完成但
-/// 费用未记录」；统计仍声称 9 次中 8 次有费用，于是缺费数是 1。夹具按
-/// `cost_status` 过滤，保持「次数 = 列表条数」，样张不会自相矛盾。
-MockClient _missingCostClient() {
+/// 默认机位沿用单笔缺费查询，VC-06 的情景机位同时展示三种方式。
+/// 汇总与列表按九笔配对。每日趋势与地点继续用独立的 C 夹具。
+MockClient missingCostRenderClient({String? scenario}) {
   final base = cGalleryClient();
   return MockClient((request) async {
     if (request.url.path.endsWith('/meta')) {
       // 0.4.0 支持单笔表单，实际写入权限仍由服务端判定。
       final response = await base.get(request.url);
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      body['version'] = '0.4.0';
+      body['version'] = scenario == 'readonly' ? '0.3.0' : '0.4.0';
       return http.Response(jsonEncode(body), 200, headers: response.headers);
     }
     if (request.url.path.endsWith('/stats') &&
         request.url.queryParameters['kind'] == 'charging') {
       final response = await base.get(request.url);
       final body = jsonDecode(response.body) as Map<String, dynamic>;
+      if (scenario != null) {
+        final totals = body['totals'];
+        totals['classification_known_sessions'] = 8;
+        totals['duration_min_total'] = 545;
+        totals['ac_duration_min'] = 355;
+        totals['unknown_duration_min'] = 60;
+        totals['cost_known_energy_kwh'] = 211.3;
+        totals['unit_cost_added']['denominator_kwh'] = 211.3;
+        totals['unit_cost_added']['value'] = totals['cost'] / 211.3;
+      }
+      if (scenario == 'zero' || scenario == 'missing') {
+        for (final item in [body['totals'], ...body['buckets'] as List]) {
+          final known = scenario == 'zero' && item['sessions'] > 0;
+          item['cost'] = known ? 0 : null;
+          item['cost_known_sessions'] = known ? item['sessions'] : 0;
+          item['cost_known_energy_kwh'] = known ? item['energy_added_kwh'] : 0;
+          item['cost_per_kwh'] = known ? 0 : null;
+          item['unit_cost_added'] = {
+            'value': known ? 0 : null,
+            'numerator_cost': 0,
+            'denominator_kwh': item['cost_known_energy_kwh'],
+            'eligible_sessions': item['cost_known_sessions'],
+            'excluded_cost_sessions': 0,
+          };
+        }
+      }
       final query = request.url.queryParameters;
       body['query'] = {
         'from': query['from'],
@@ -88,6 +115,62 @@ MockClient _missingCostClient() {
                   'cost_per_kwh': null,
                 },
             ];
+      if (scenario != null && items.isNotEmpty) {
+        final sample = items.single;
+        items.clear();
+        for (var i = 0; i < 9; i++) {
+          final missing =
+              scenario == 'missing' || (scenario != 'zero' && i == 1);
+          final end = DateTime.utc(2026, 10, 25 - i * 3, 9, 9);
+          final minutes = [34, 211, 60, 48, 32, 48, 32, 48, 32][i];
+          final added = [
+            46.8,
+            23.4,
+            20.7,
+            30.0,
+            16.4,
+            32.0,
+            16.4,
+            32.6,
+            16.4,
+          ][i];
+          items.add({
+            ...sample,
+            'id': 9 - i,
+            'started_at': end
+                .subtract(Duration(minutes: minutes))
+                .toIso8601String(),
+            'ended_at': end.toIso8601String(),
+            'duration_min': minutes,
+            'is_dc': i == 2 ? null : i.isEven,
+            'start_soc': i == 0 ? 18 : 36,
+            'end_soc': i == 0 ? 82 : 70,
+            'energy_added_kwh': added,
+            'energy_used_kwh': i == 0 ? 50.2 : added + 2.2,
+            'cost': missing
+                ? null
+                : scenario == 'zero'
+                ? 0
+                : i == 0
+                ? 71.28
+                : i == 8
+                ? 16.42
+                : 16.45,
+            'location': {
+              ...sample['location'] as Map,
+              'display_name': switch (i) {
+                0 => '湖畔超级充电站',
+                1 => '松岚小区',
+                2 => '滨江停车场地下二层新能源车辆专用补能区域',
+                _ => '园区停车场',
+              },
+            },
+          });
+        }
+        if (request.url.queryParameters['cost_status'] == 'unknown') {
+          items.removeWhere((item) => item['cost'] != null);
+        }
+      }
       body['items'] = items;
       body['matched_sessions'] = items.length;
       body['next_cursor'] = null;
@@ -112,6 +195,7 @@ void main() {
       required Size size,
       required double scale,
       required String camera,
+      String? scenario,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -133,7 +217,7 @@ void main() {
         RepaintBoundary(
           key: boundary,
           child: MileafApp(
-            client: _missingCostClient(),
+            client: missingCostRenderClient(scenario: scenario),
             sessionStore: session,
             trustStore: MemoryTrustStore(),
             vehiclePreferences: MemoryVehiclePreferences(),
@@ -175,6 +259,35 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      if (scenario != null) {
+        Future<void> shot(String label) => saveRenderPng(
+          tester,
+          find.byKey(boundary),
+          '$dir/$label-${brightness.name}.png',
+        );
+        await shot(scenario);
+        if (scenario == 'partial' || scenario == 'readonly') {
+          await scrollTo(find.text('最近充电'), .12);
+          await shot('$scenario-records');
+          expect(
+            find.text('补录费用'),
+            scenario == 'readonly' ? findsNothing : findsOneWidget,
+          );
+          if (scenario == 'readonly') {
+            await tester.tap(find.text('查看全部').hitTestable());
+            await tester.pumpAndSettle();
+            expect(find.text('全部充电记录'), findsOneWidget);
+            expect(find.text('补录费用'), findsNothing);
+            await shot('all-records');
+          } else {
+            await scrollTo(find.text('类型未知').first, .35);
+            await shot('unknown');
+            await scrollTo(find.byType(MileafShareRing), .55);
+            await shot('composition');
+          }
+        }
+        return;
+      }
       final entry = find.text('1 次费用未记录');
       await scrollTo(entry, 0.24);
       await saveRenderPng(
@@ -256,6 +369,17 @@ void main() {
         scale: 2.0,
         camera: '320x800-200',
       ),
+      for (final size in [
+        const Size(560, 900),
+        const Size(700, 960),
+        const Size(844, 390),
+      ])
+        (
+          brightness: Brightness.light,
+          size: size,
+          scale: 1.0,
+          camera: '${size.width.toInt()}x${size.height.toInt()}-100',
+        ),
     ];
     for (final config in cameras) {
       final boundary = GlobalKey();
@@ -270,5 +394,39 @@ void main() {
       );
     }
     expect(saved, cameras.length * 3);
+    for (final brightness in Brightness.values) {
+      for (final scenario in ['partial', 'zero', 'missing', 'readonly']) {
+        await scene(
+          tester,
+          GlobalKey(),
+          output,
+          brightness: brightness,
+          size: const Size(390, 844),
+          scale: 1,
+          camera: '390',
+          scenario: scenario,
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      final site = CostSite()..patch = (_) async => http.Response('', 403);
+      final boundary = GlobalKey();
+      await pumpCostApp(tester, site, boundary: boundary);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MileafNavBar),
+          matching: find.text('充电'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openCostSheet(tester);
+      await tester.enterText(find.byType(TextField), '1.25');
+      await tapCostAction(tester, '确认补录');
+      expect(find.text('站点尚未开启费用补录，请联系管理员'), findsOneWidget);
+      await saveRenderPng(
+        tester,
+        find.byKey(boundary),
+        '$output/denied-${brightness.name}.png',
+      );
+    }
   }, skip: output.isEmpty || fontPath.isEmpty);
 }

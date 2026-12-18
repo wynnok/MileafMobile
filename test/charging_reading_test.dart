@@ -15,7 +15,7 @@ import 'package:mileaf/src/design/components/components.dart';
 
 import 'charging_detail_test.dart' show fixture;
 import 'charging_expansion_test.dart' show chargingStatsV2;
-import 'charging_test.dart' show initial, jsonResponse;
+import 'charging_test.dart' show openChargingNote, initial, jsonResponse;
 import 'overview_test.dart' show background, foreground;
 import 'reading_continuity_test.dart' show openTab;
 
@@ -625,7 +625,7 @@ void main() {
     await openLedger(tester, site);
     await openAllRecords(tester);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel(RegExp('费用 —，币种未记录')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('费用 未记录，币种未记录')), findsWidgets);
     // A real entry from another main entry: the ledger tab stays hidden.
     await tester.tap(find.text('概览').last);
     await tester.pumpAndSettle();
@@ -658,7 +658,7 @@ void main() {
     await tester.tap(find.text('充电').last);
     await tester.pumpAndSettle();
     expect(ledgerReads(site), greaterThan(0));
-    expect(find.bySemanticsLabel(RegExp('费用 —，币种未记录')), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('费用 未记录，币种未记录')), findsWidgets);
     // A failed deferred refresh stays pending instead of silently keeping the
     // old cost until the next TTL.
     await tester.tap(find.text('概览').last);
@@ -1157,11 +1157,8 @@ void main() {
     expect(legacy.url.queryParameters.containsKey('query'), isFalse);
     expect(legacy.url.queryParameters.containsKey('time_basis'), isFalse);
     expect(legacy.url.queryParameters.containsKey('sort'), isFalse);
-    await tester.scrollUntilVisible(
-      find.textContaining('当前站点暂不支持扩展充电数据').hitTestable(),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await openChargingNote(tester, '来源与生成时间');
+    expect(find.textContaining('当前站点暂不支持扩展充电数据'), findsOneWidget);
     expect(find.textContaining('地点搜索：家'), findsNothing);
     expect(find.byKey(const ValueKey('charge-9')), findsOneWidget);
     expect(tester.takeException(), isNull);

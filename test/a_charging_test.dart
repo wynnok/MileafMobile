@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:mileaf/src/design/components/charts.dart';
 import 'package:mileaf/src/design/components/components.dart'
     show
-        MetricBlock,
+        StatusChip,
+        MetricValueScale,
+        MetricColumn,
         MileafCardEmphasis,
+        MileafIconBadge,
         MileafModuleCard,
         MileafNumber,
         MileafShareRing,
@@ -13,7 +18,6 @@ import 'package:mileaf/src/design/components/components.dart'
 import 'package:mileaf/src/design/components/nav_bar.dart';
 import 'package:mileaf/src/design/icons.dart' show MileafIcon, MileafIconName;
 import 'package:mileaf/src/design/semantic.dart';
-import 'package:mileaf/src/design/tokens.dart' show MileafIconMetrics;
 
 import 'charging_test.dart' show app, jsonResponse;
 import 'charging_expansion_test.dart' show chargingStatsV2, expansionResponse;
@@ -23,6 +27,67 @@ Finder navTab(String label) =>
     find.descendant(of: find.byType(MileafNavBar), matching: find.text(label));
 
 void main() {
+  for (final known in [0, 8]) {
+    testWidgets('VC-06 合计为零，按覆盖次数 $known 判断焦点与缺费入口', (tester) async {
+      await tester.pumpWidget(
+        app(
+          MockClient((request) async {
+            final query = request.url.queryParameters;
+            if (request.url.path.endsWith('/stats') &&
+                query['kind'] == 'charging') {
+              final body = chargingStatsV2();
+              body['query'] = {
+                ...query,
+                'time_basis': 'ended_at',
+                'filters': {},
+              };
+              body['totals']['cost'] = 0;
+              body['totals']['cost_known_sessions'] = known;
+              return jsonResponse(body);
+            }
+            final response = expansionResponse(request);
+            if (request.url.path.endsWith('/charging-sessions')) {
+              final body = jsonDecode(response.body);
+              for (final item in body['items']) {
+                item['is_dc'] = known == 0 ? null : true;
+                item['cost'] = known == 0 ? null : 0;
+              }
+              return jsonResponse(body);
+            }
+            return response;
+          }),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(navTab('充电'));
+      await tester.pumpAndSettle();
+      final card = find.ancestor(
+        of: find.text('已记录费用'),
+        matching: find.byType(MileafModuleCard),
+      );
+      expect(
+        tester.widget<MileafModuleCard>(card).hue,
+        known == 0 ? null : MileafHue.coral,
+      );
+      expect(
+        MileafModuleCard.onSolid(tester.element(find.text('已记录费用'))),
+        known != 0,
+      );
+      final amount = tester.widget<MileafNumber>(
+        find.descendant(of: card, matching: find.byType(MileafNumber)),
+      );
+      expect(amount.value, known == 0 ? null : '0');
+      expect(find.text('8 次费用未记录'), known == 0 ? findsOneWidget : findsNothing);
+      final row = find.byKey(const ValueKey('charge-9'));
+      await tester.scrollUntilVisible(row.hitTestable(), 200);
+      final chip = tester.widget<StatusChip>(
+        find.descendant(of: row, matching: find.byType(StatusChip)),
+      );
+      expect(chip.label, known == 0 ? '类型未知' : 'DC');
+      expect(chip.hue, known == 0 ? null : MileafHue.mint);
+    });
+  }
+
   testWidgets('U06 账本同底摘要、三读数与每日充电', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
@@ -111,9 +176,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(navTab('充电'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('充入电量'), 300);
+    await tester.scrollUntilVisible(
+      find.text('充入电量'),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.text('充入电量'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('充电时长'), 300);
+    await tester.scrollUntilVisible(
+      find.text('充电时长'),
+      300,
+      scrollable: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    );
     expect(find.text('充电时长'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -140,11 +217,22 @@ void main() {
     expect(card.hue, cost.hue);
     expect(card.emphasis, MileafCardEmphasis.focus);
     final readout = tester.element(find.text('已记录费用'));
-    expect(readout.colors.surface, colors.focused(cost.hue).surface);
+    expect(card.solid, isTrue);
+    expect(readout.colors.surface, colors.focusCard(cost.hue).fill);
     final amount = tester.widget<MileafNumber>(
       find.descendant(of: account, matching: find.byType(MileafNumber)),
     );
-    expect(amount.color, cost.strong(colors));
+    expect(amount.scale, MetricValueScale.display);
+    final text = tester.widget<Text>(
+      find
+          .descendant(of: find.byWidget(amount), matching: find.byType(Text))
+          .first,
+    );
+    expect(text.textSpan!.style!.color, colors.focusCard(cost.hue).text);
+    expect(
+      tester.element(find.byType(StemChart)).colors.surface,
+      colors.surface,
+    );
 
     // CL01：每日充电图默认画的是「电量」，属 energy 域。
     expect(tester.widget<StemChart>(find.byType(StemChart)).hue, energy.hue);
@@ -175,7 +263,7 @@ void main() {
     expect(legends.last.color, ring.segments[1].color);
   });
 
-  testWidgets('MC08 记录行与地点行的身份图标取 energy strong、读数按域取色', (tester) async {
+  testWidgets('VC-06 AC 用 Teal，地点及充入取 Mint，费用取 Coral', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -189,23 +277,38 @@ void main() {
     const energy = MileafDataDomain.energy;
     const cost = MileafDataDomain.cost;
 
-    // CL12/CL13：记录行行首 16 的 bolt 是身份图标，取 domain.strong。
     await tester.scrollUntilVisible(find.text('最近充电'), 300);
     await tester.drag(find.byType(ListView).first, const Offset(0, -200));
     await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('charge-9'));
+    final chip = tester.widget<StatusChip>(
+      find.descendant(of: row, matching: find.byType(StatusChip)),
+    );
+    expect(chip.label, 'AC');
+    expect(chip.hue, MileafHue.teal);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is MileafIconBadge &&
+            widget.icon == MileafIconName.bolt &&
+            widget.hue == MileafHue.teal,
+      ),
+      findsWidgets,
+    );
     expect(
       find.byWidgetPredicate(
         (widget) =>
             widget is MileafIcon &&
             widget.name == MileafIconName.bolt &&
-            widget.size == MileafIconMetrics.inline &&
-            widget.color == energy.strong(colors),
+            widget.size == 19 &&
+            widget.stroke == 1.75 &&
+            widget.color == MileafHue.teal.solid(colors),
       ),
       findsWidgets,
     );
     final records = tester
-        .widgetList<MetricBlock>(find.byType(MetricBlock))
-        .map((block) => block.hue)
+        .widgetList<MetricColumn>(find.byType(MetricColumn))
+        .map((column) => column.hue)
         .toSet();
     expect(records, containsAll([energy.hue, cost.hue]));
 
@@ -216,7 +319,9 @@ void main() {
         (widget) =>
             widget is MileafIcon &&
             widget.name == MileafIconName.mapPin &&
-            widget.color == energy.strong(colors),
+            widget.size == 19 &&
+            widget.stroke == 1.75 &&
+            widget.color == energy.hue.solid(colors),
       ),
       findsWidgets,
     );

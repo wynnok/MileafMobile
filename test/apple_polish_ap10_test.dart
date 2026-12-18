@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:mileaf/src/charging_page.dart';
 import 'package:mileaf/src/design/components/components.dart';
-import 'package:mileaf/src/design/tokens.dart';
 
 import 'charging_expansion_test.dart' show chargingStatsV2, expansionResponse;
-import 'charging_test.dart' show app, chargingFixture, jsonResponse, navTab;
+import 'charging_test.dart'
+    show openChargingNote, app, chargingFixture, jsonResponse, navTab;
 import 'support/c_fixture.dart';
 
 /// AP10（P03 充电账本 / P05 充电详情）：P03 卡片化、共享日期区间弹层、胶囊
@@ -47,7 +47,7 @@ void main() {
       expect(find.text('已记录费用'), findsOneWidget);
       expect(find.textContaining('已知充电费用'), findsNothing);
       expect(find.textContaining('费用有记录'), findsNothing);
-      expect(find.textContaining('8 次中 2 次有费用，对应充入'), findsOneWidget);
+      expect(find.textContaining('8 次中 2 次有费用'), findsOneWidget);
       // 三格在图后的格卡里（见下），顶部只有焦点值与覆盖句。
       expect(find.text('补入电池'), findsNothing);
       expect(find.text('记录时长'), findsNothing);
@@ -78,7 +78,7 @@ void main() {
       expect(find.text('2 小时 5 分钟'), findsOneWidget);
     });
 
-    testWidgets('每日充电卡：88 高紧凑读数行，日期走共享格式化器', (tester) async {
+    testWidgets('每日充电卡：宽屏 116 高紧凑读数行，日期走共享格式化器', (tester) async {
       await openCharging(tester, MockClient((r) async => expansionResponse(r)));
       expect(find.text('每日补能'), findsNothing);
       final chart = find.descendant(
@@ -88,7 +88,7 @@ void main() {
       await scrollTo(tester, chart);
       final stem = tester.widget<StemChart>(chart.first);
       expect(stem.title, '每日充电');
-      expect(stem.height, MileafSpace.rhythmHeight);
+      expect(stem.height, 116);
       expect(stem.compactReadout, isTrue);
       expect(stem.readout!(0), matches(RegExp(r'^\d+月\d+日，')));
       expect(stem.readout!(0), isNot(contains('/')));
@@ -173,11 +173,20 @@ void main() {
       await openCharging(tester, MockClient((r) async => expansionResponse(r)));
       final row = find.byKey(const ValueKey('charge-9'));
       await tester.scrollUntilVisible(row.hitTestable(), 120);
-      // CP04：3月29日 07:10，34 分钟（DF5 + CP03 时长），不再是 ISO 串。
+      // Prism S05.7：日期 + 起止时刻 + 时长（DF4 时间段用 –），不再是 ISO 串。
       expect(
         find.descendant(
           of: row,
-          matching: find.textContaining(RegExp(r'\d+月\d+日 \d{2}:\d{2}，')),
+          matching: find.textContaining(
+            RegExp(r'\d+月\d+日 \d{2}:\d{2}[\s\S]*\u2013[\s\S]*\d{2}:\d{2}'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(RegExp(r'\d+ 分钟')),
         ),
         findsOneWidget,
       );
@@ -339,7 +348,7 @@ void main() {
       // 记录行的费用读值格语义也以「费用」开头，下拉断言收进胶囊控件内。
       Finder pullDownLabel(String prefix) => find.descendant(
         of: find.byType(MileafPullDown<String>),
-        matching: find.bySemanticsLabel(RegExp('^' + prefix + ' ')),
+        matching: find.bySemanticsLabel(RegExp('^$prefix ')),
       );
       expect(pullDownLabel('类型'), findsOneWidget);
       expect(pullDownLabel('费用'), findsOneWidget);
@@ -410,6 +419,7 @@ void main() {
               : expansionResponse(r),
         ),
       );
+      await openChargingNote(tester, '来源与生成时间');
       expect(find.textContaining('当前站点暂不支持'), findsOneWidget);
     });
   });

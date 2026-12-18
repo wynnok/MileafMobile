@@ -137,7 +137,7 @@ void expectReadable(Map<String, Map<String, double>> measured, String where) {
 /// 从实际渲染的像素里量标签与图标：墨水取框内最暗/最亮像素，背景取框内
 /// 90/12 分位，两者按 WCAG 求比。这样 L04 的“高透仍可读”有可重跑的证据，
 /// 而不只是一条 token 合成公式。
-Future<Map<String, Map<String, double>>> _measureContrast(
+Future<Map<String, Map<String, double>>> measureNavContrast(
   WidgetTester tester,
   GlobalKey boundary,
   Brightness brightness,
@@ -241,7 +241,7 @@ void main() {
         'bar': _rect(tester.getRect(find.byType(MileafNavBar))),
         'material': _rect(tester.getRect(find.byType(MileafGlassSurface))),
       };
-      final overviewContrast = await _measureContrast(
+      final overviewContrast = await measureNavContrast(
         tester,
         boundary,
         brightness,
@@ -266,7 +266,11 @@ void main() {
         find.byKey(boundary),
         '$output/drives-scrolled-$mode.png',
       );
-      final overContent = await _measureContrast(tester, boundary, brightness);
+      final overContent = await measureNavContrast(
+        tester,
+        boundary,
+        brightness,
+      );
       contrast['drives-scrolled-$mode'] = overContent;
       expectReadable(overContent, 'drives-scrolled-$mode');
 

@@ -7,6 +7,8 @@ import 'package:mileaf/src/design/semantic.dart';
 import 'package:mileaf/src/design/theme.dart';
 import 'package:mileaf/src/design/tokens.dart';
 
+import 'support/text_baseline.dart';
+
 Future<void> pumpComponent(
   WidgetTester tester,
   Widget child, {
@@ -37,6 +39,137 @@ Future<void> pumpComponent(
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('VC-02 ${brightness.name} 实色仅限卡头，弹层、页脚和无域卡仍为中性', (
+      tester,
+    ) async {
+      await pumpComponent(
+        tester,
+        Column(
+          children: [
+            const MileafModuleCard.focused(
+              hue: MileafHue.sky,
+              footer: Text('页脚'),
+              child: Column(
+                children: [
+                  Text('标题'),
+                  MetricColumn(
+                    label: '里程',
+                    value: '42',
+                    unit: 'km',
+                    hue: MileafHue.sky,
+                  ),
+                ],
+              ),
+            ),
+            const MileafModuleCard.focused(hue: null, child: Text('缺失')),
+            const MileafModuleCard(hue: MileafHue.sky, child: Text('普通')),
+          ],
+        ),
+        brightness: brightness,
+      );
+      final base = tester.element(find.text('普通')).colors;
+      final focus = base.focusCard(MileafHue.sky);
+      final header = tester.element(find.text('标题'));
+      expect(header.colors.surface, focus.fill);
+      expect(DefaultTextStyle.of(header).style.color, focus.text);
+      expect(header.colors.lineStrong, focus.divider);
+      final number =
+          tester.widget<Text>(find.byKey(const ValueKey('42|km'))).textSpan!
+              as TextSpan;
+      expect(number.style!.color, focus.text);
+      expect(number.children!.single.style!.color, focus.muted);
+      for (final label in ['页脚', '缺失']) {
+        expect(tester.element(find.text(label)).colors.text, base.text);
+      }
+      expect(find.byType(BackdropFilter), findsNothing);
+      showDialog<void>(
+        context: header,
+        builder: (_) => const AlertDialog(content: Text('弹层')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.element(find.text('弹层')).colors.surface, base.surface);
+    });
+  }
+  testWidgets('VC-02 实色内中性控件用墨色，步进钮视觉 32 仍有完整命中区', (tester) async {
+    await pumpComponent(
+      tester,
+      MileafModuleCard.focused(
+        hue: MileafHue.sky,
+        child: Column(
+          children: [
+            StatusChip(label: '本月', selected: true, onTap: () {}),
+            MileafPullDown<int>(
+              options: const [MileafPullDownOption(value: 1, label: '全部')],
+              value: 1,
+              onChanged: (_) {},
+            ),
+            MileafIconButton(
+              icon: MileafIconName.back,
+              tooltip: '上一组',
+              onPressed: () {},
+              fill: MileafIconButtonFill.track,
+            ),
+          ],
+        ),
+      ),
+      brightness: Brightness.light,
+    );
+    const neutral = MileafColors.light();
+    expect(
+      tester.widget<Text>(find.text('本月')).style!.color,
+      neutral.accentStrong,
+    );
+    expect(tester.widget<Text>(find.text('全部')).style!.color, neutral.text);
+    expect(tester.getSize(find.byType(MileafIconButton)).height, 48);
+    expect(
+      tester
+          .getSize(
+            find
+                .descendant(
+                  of: find.byType(MileafIconButton),
+                  matching: find.byType(Stack),
+                )
+                .last,
+          )
+          .height,
+      32,
+    );
+  });
+  testWidgets('VC-02 320 宽大字入口可按、只读状态无箭头', (tester) async {
+    var taps = 0;
+    await pumpComponent(
+      tester,
+      MileafModuleCard.focused(
+        hue: MileafHue.coral,
+        child: Column(
+          children: [
+            const MileafFocusPill.badge(
+              label: '已记录费用',
+              icon: MileafIconName.wallet,
+            ),
+            MileafFocusPill.action(
+              label: '查看本期未记录费用的全部充电',
+              icon: MileafIconName.wallet,
+              onPressed: () => taps++,
+            ),
+          ],
+        ),
+      ),
+      width: 320,
+      scale: 2,
+    );
+    expect(find.byType(MileafIcon), findsNWidgets(3));
+    final hit = find.byType(InkWell);
+    expect(tester.getSize(hit).height, greaterThanOrEqualTo(48));
+    final gesture = await tester.startGesture(tester.getCenter(hit));
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, .97);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
   group('MileafHero', () {
     testWidgets('深色车况为同调实色卡片、无光晕且语义可达', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -68,7 +201,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(material.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      expect(material.borderRadius, BorderRadius.circular(MileafRadius.card));
       expect(find.bySemanticsLabel(RegExp('车况')), findsOneWidget);
       expect(tester.takeException(), isNull);
       semantics.dispose();
@@ -92,7 +225,7 @@ void main() {
       expect(material.color, const MileafColors.light().surface);
     });
 
-    testWidgets('浅色 hero 是 12 外边距、20 圆角、无描边无阴影的卡片', (tester) async {
+    testWidgets('浅色 hero 为无内缩、22 圆角、无描边无阴影的卡片', (tester) async {
       await pumpComponent(
         tester,
         const MileafHero(child: SizedBox(height: 180, child: Text('286 km'))),
@@ -107,9 +240,10 @@ void main() {
           .first;
       final card = tester.getRect(cardFinder);
       final material = tester.widget<Material>(cardFinder);
-      expect(card.left - hero.left, MileafSpace.cardInset);
-      expect(hero.right - card.right, MileafSpace.cardInset);
-      expect(material.borderRadius, BorderRadius.circular(MileafRadius.lg));
+      // Prism：hero 不再自己收 12 外边距，页面统一给 pageInset 16。
+      expect(card.left, hero.left);
+      expect(card.right, hero.right);
+      expect(material.borderRadius, BorderRadius.circular(MileafRadius.card));
       expect(material.shape, isNull);
       expect(material.elevation, 0, reason: '卡片 hero 只有底色，不加阴影');
       expect(material.color, const MileafColors.light().hero);
@@ -131,7 +265,7 @@ void main() {
       );
     });
 
-    testWidgets('深色 hero 同样采用 12 外边距和 20 圆角', (tester) async {
+    testWidgets('深色 hero 同样无内缩、22 圆角', (tester) async {
       await pumpComponent(
         tester,
         const MileafHero(child: SizedBox(height: 200, child: Text('320 km'))),
@@ -144,11 +278,11 @@ void main() {
           )
           .first;
       final card = tester.getRect(cardFinder);
-      expect(card.left - hero.left, MileafSpace.cardInset);
-      expect(hero.right - card.right, MileafSpace.cardInset);
+      expect(card.left, hero.left);
+      expect(card.right, hero.right);
       expect(
         tester.widget<Material>(cardFinder).borderRadius,
-        BorderRadius.circular(MileafRadius.lg),
+        BorderRadius.circular(MileafRadius.card),
       );
     });
 
@@ -202,9 +336,9 @@ void main() {
         brightness: Brightness.light,
         width: 500,
       );
-      final labelBox = tester.getRect(find.text('近 30 天'));
+
       final rangeBox = tester.getRect(find.text('9月10日\u201310月9日'));
-      expect(rangeBox.top, labelBox.top);
+      expectTextBaseline(tester, '9月10日–10月9日', '近 30 天');
       expect(rangeBox.right, closeTo(480, 0.01), reason: '右端贴内容右沿');
       expect(find.byType(Wrap), findsOneWidget);
       // DF3：读屏读作「至」，不念连接号。
@@ -486,14 +620,14 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('按压态用 accentSoft 覆盖层，常态图标是 textMuted', (tester) async {
+    testWidgets('按压态用 pressOverlay 覆盖层，常态图标是 textMuted', (tester) async {
       await pumpComponent(
         tester,
         MileafCopyRow(label: '包名', value: 'app.mileaf.example', onCopy: (_) {}),
       );
       const colors = MileafColors.dark();
       // AP03（R27/§4 M01）：按压不再用 InkWell 水波，改由 MileafPressOverlay
-      // 即时出现、松手 120ms 消退；颜色仍是 accentSoft。
+      // 即时出现、松手 120ms 消退；颜色仍是 pressOverlay。
       expect(
         tester
             .widget<MileafPressOverlay>(
@@ -505,7 +639,7 @@ void main() {
                   .first,
             )
             .color,
-        colors.accentSoft,
+        colors.pressOverlay,
       );
       expect(
         tester
@@ -640,6 +774,7 @@ void main() {
             isEnabled: true,
             hasSelectedState: true,
             isSelected: true,
+            hasTapAction: true,
           ),
         );
         expect(tester.takeException(), isNull);
@@ -1128,7 +1263,7 @@ void main() {
   });
 
   group('BatteryArc', () {
-    testWidgets('88px 电量弧、未知为破折号', (tester) async {
+    testWidgets('92px 电量弧、未知为破折号', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpComponent(
         tester,
@@ -1140,8 +1275,8 @@ void main() {
           ],
         ),
       );
-      // R29：环内只放数值，「电量」标签移到环外，组件因此比 88 高一行；
-      // 88 是电量弧本身的尺寸。
+      // R29：环内只放数值，「电量」标签移到环外，组件因此比 92 高一行；
+      // 92 是电量弧本身的尺寸。
       expect(
         tester.getSize(
           find
@@ -1151,7 +1286,7 @@ void main() {
               )
               .first,
         ),
-        const Size(88, 88),
+        const Size(92, 92),
       );
       expect(find.bySemanticsLabel('电池电量 68%'), findsOneWidget);
       expect(find.bySemanticsLabel('电池电量 未知'), findsOneWidget);
@@ -1169,7 +1304,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('200% 弧为 72 且中心主数可见', (tester) async {
+    testWidgets('200% 弧仍为 92 且中心主数可见', (tester) async {
       await pumpComponent(tester, const BatteryArc(level: 68), scale: 2);
       expect(
         tester.getSize(
@@ -1180,7 +1315,7 @@ void main() {
               )
               .first,
         ),
-        const Size(72, 72),
+        const Size(92, 92),
       );
       // R29/CP03：数值与百分号紧贴，环内拆成两个 Text。
       expect(find.text('68'), findsOneWidget);
@@ -1315,9 +1450,13 @@ void main() {
           colors.navigationLabel,
           reason: '未选导航标签：玻璃变薄后用底栏专属色（ADR 0013 L03/L10）',
         );
-        expect(textColor('本月'), colors.text, reason: '选中 chip 标签是文字');
+        expect(
+          textColor('本月'),
+          colors.isDark ? colors.text : colors.accentStrong,
+          reason: 'V05 选中片按明暗解析',
+        );
         expect(textColor('全部指标'), colors.accentStrong, reason: 'ghost 是文字按钮');
-        // AP03（R27）：次按钮改 accentSoft 填充 + accentStrong 文字。
+        // AP03（R27）：次按钮改 surface 填充 + accentStrong 文字。
         expect(
           textColor('取消'),
           colors.accentStrong,
@@ -1326,7 +1465,7 @@ void main() {
         expect(textColor('保存'), colors.onPrimaryAction, reason: '主按钮墨色文字');
 
         // AP03（§4 M01）：按压覆盖层由 MileafPressOverlay 承担，
-        // 实心及次按钮用中性 pressOverlay，ghost 用 accentSoft。
+        // 实心及次按钮用中性 pressOverlay，ghost 用 pressOverlay。
         Color? overlay(String label) => tester
             .widget<MileafPressOverlay>(
               find
@@ -1343,18 +1482,18 @@ void main() {
                   .first,
             )
             .color;
-        expect(overlay('全部指标'), colors.accentSoft);
+        expect(overlay('全部指标'), colors.pressOverlay);
         expect(overlay('保存'), colors.pressOverlay);
         expect(overlay('取消'), colors.pressOverlay);
-        expect(overlay('本月'), colors.accentSoft, reason: '§7.4 未选行高亮');
+        expect(overlay('本月'), colors.pressOverlay, reason: '§7.4 未选行高亮');
       });
     }
 
-    test('深色把两层强调色合并（§1 R3）', () {
+    test('两套模式都把两层强调色合并为单一 Prism 蓝（§1 R3）', () {
       const dark = MileafColors.dark();
       const light = MileafColors.light();
       expect(dark.accentStrong, dark.accent);
-      expect(light.accentStrong, isNot(light.accent));
+      expect(light.accentStrong, light.accent);
     });
   });
 }

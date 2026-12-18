@@ -165,6 +165,11 @@ void main() {
         .first;
     first['consumption_wh_km'] = null;
     await openConditionsPage(tester, size: const Size(360, 800), body: body);
+    final missingFocus = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('conditions-conclusion')),
+    );
+    expect(missingFocus.solid, isFalse);
+    expect(missingFocus.hue, isNull);
 
     double gap(Finder above, Finder below) =>
         tester.getTopLeft(below).dy - tester.getBottomLeft(above).dy;
@@ -379,11 +384,17 @@ void main() {
     );
     expect(card.hue, MileafDataDomain.efficiency.hue);
     expect(card.emphasis, MileafCardEmphasis.focus);
+    expect(card.solid, isTrue);
     final number = find.descendant(
       of: find.byKey(const ValueKey('conditions-conclusion')),
       matching: find.byType(MileafNumber),
     );
-    expect(tester.element(number).colors.text, const MileafColors.light().text);
+    expect(
+      tester.element(number).colors.text,
+      const MileafColors.light()
+          .focusCard(MileafDataDomain.efficiency.hue)
+          .text,
+    );
     // CL14/CL12：下钻行行首图标取 route（行程＝路线），颜色取 journey 域。
     final drill = find.widgetWithText(MileafGroupCard, '查看这些行程');
     expect(
@@ -490,7 +501,11 @@ void main() {
     await openConditionsPage(tester, size: const Size(320, 640), scale: 2);
     await scrollThrough(tester);
     // 距离行标题在 200% 下仍单行起排（修复前会被压成一字一行）。
-    await tester.scrollUntilVisible(find.text('0–10 km'), 200);
+    await tester.scrollUntilVisible(
+      find.text('0–10 km'),
+      200,
+      scrollable: _scrollView(),
+    );
     await tester.pumpAndSettle();
     final title = tester.getRect(find.text('0–10 km'));
     final row = tester.getRect(find.byType(MileafGroupCard).last);

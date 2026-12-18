@@ -11,7 +11,7 @@ enum StateViewKind { empty, error, loading }
 
 /// Formal empty / error / loading presentation; never a fake all-zero chart.
 ///
-/// R31：整页（默认）用 48 图形、`title2`、`subheadline` 说明与一个操作；
+/// R31：整页（默认）用 28 图形、`title2`、`subheadline` 说明与一个操作；
 /// 模块内（[compact] true）用 24 图形与 `headline`/`footnote`，自然高度，
 /// 适合放进模块卡。
 class StateView extends StatelessWidget {
@@ -59,16 +59,23 @@ class StateView extends StatelessWidget {
   /// D-AP08-03：文字动作槽的读屏对象名。
   final String? textActionSemanticLabel;
 
-  /// R31 整页空态的图形（图标 48）。
-  static const double _pageIconSize = 48;
+  /// Prism S16.3：整页空/错状态的图标 28（原 48 在圆底盘里偏重）。
+  static const double _pageIconSize = 28;
+
+  /// Prism S16.3：整页图标的柔和底座边长 56、圆角 16（方底座与 S05.7
+  /// 的图标底座语言一致，不再是 S16.1 时期的重圆盘）。
+  static const double _pageIconBase = 56;
+  static const double _pageIconRadius = 16;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
     if (kind == StateViewKind.loading) {
+      final label = title.isEmpty ? '正在加载' : title;
       return Semantics(
-        label: title.isEmpty ? '正在加载' : title,
+        label: label,
+        excludeSemantics: true,
         child: Padding(
           padding: EdgeInsets.symmetric(
             vertical: compact ? MileafSpace.s16 : MileafSpace.s32,
@@ -76,12 +83,22 @@ class StateView extends StatelessWidget {
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
-            children: const [
-              SkeletonBlock(width: 160, height: 14),
-              SizedBox(height: MileafSpace.s12),
-              SkeletonBlock(width: 220, height: 10),
-              SizedBox(height: MileafSpace.s8),
-              SkeletonBlock(width: 120, height: 10),
+            children: [
+              const SkeletonBlock(width: 160, height: 14),
+              const SizedBox(height: MileafSpace.s12),
+              const SkeletonBlock(width: 220, height: 10),
+              const SizedBox(height: MileafSpace.s8),
+              const SkeletonBlock(width: 120, height: 10),
+              if (title.isNotEmpty) ...[
+                const SizedBox(height: MileafSpace.s8),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: (compact ? type.footnote : type.subheadline).copyWith(
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -108,11 +125,24 @@ class StateView extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MileafIcon(
-            glyph,
-            size: compact ? MileafIconMetrics.header : _pageIconSize,
-            color: tone,
-          ),
+          // Prism S16.3：整页空/错状态给图标一个柔和同色底座，模块内保持裸图标。
+          if (compact)
+            MileafIcon(glyph, size: MileafIconMetrics.header, color: tone)
+          else
+            Container(
+              width: _pageIconBase,
+              height: _pageIconBase,
+              decoration: BoxDecoration(
+                color: onHero
+                    ? colors.heroText.withValues(alpha: .12)
+                    : kind == StateViewKind.error
+                    ? colors.error.withValues(alpha: .1)
+                    : colors.accentSoft,
+                borderRadius: BorderRadius.circular(_pageIconRadius),
+              ),
+              alignment: Alignment.center,
+              child: MileafIcon(glyph, size: _pageIconSize, color: tone),
+            ),
           SizedBox(height: compact ? MileafSpace.s12 : MileafSpace.s16),
           Text(
             title,
@@ -207,6 +237,7 @@ class InlineBanner extends StatelessWidget {
     this.liveRegion = true,
     this.visible = true,
     this.statusLine,
+    this.icon,
   });
 
   final String message;
@@ -214,6 +245,7 @@ class InlineBanner extends StatelessWidget {
 
   /// MG09 三要素之二：时间或原因行（footnote），正文之下；不传就不出现。
   final String? statusLine;
+  final MileafIconName? icon;
   final String? actionLabel;
   final VoidCallback? onAction;
 
@@ -227,51 +259,88 @@ class InlineBanner extends StatelessWidget {
     final colors = context.colors;
     final type = context.type;
     final color = tone.statusTone.resolveColor(colors);
-    final content = Container(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: colors.line),
-          bottom: BorderSide(color: colors.line),
-        ),
+    // Prism S16：状态条是内容卡的一种，不再用通栏上下发丝线。柔和同色底 +
+    // 0.5 边界 + 16 圆角，和卡片语言一致；文字降到 15，避免比标题还重。
+    final surface = switch (tone) {
+      BannerTone.neutral => colors.surface,
+      BannerTone.accent => colors.accentSoft,
+      BannerTone.warning || BannerTone.error => Color.alphaBlend(
+        color.withValues(alpha: .10),
+        colors.surface,
       ),
-      padding: const EdgeInsets.symmetric(vertical: MileafSpace.s8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MileafIcon(
-            MileafIconName.info,
-            size: MileafIconMetrics.inline,
-            color: color,
-          ),
-          const SizedBox(width: MileafSpace.s8),
-          Expanded(
-            child: Semantics(
-              liveRegion: liveRegion,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    message,
-                    style: type.body.copyWith(color: colors.textSecondary),
-                  ),
-                  if (statusLine != null) ...[
-                    const SizedBox(height: MileafSpace.s4),
-                    Text(
-                      statusLine!,
-                      style: type.footnote.copyWith(color: colors.textMuted),
-                    ),
-                  ],
-                ],
+    };
+    final stacked =
+        MileafLayout.largeText(context) || (actionLabel?.length ?? 0) > 4;
+    final action = onAction == null || actionLabel == null
+        ? null
+        : Semantics(
+            label: actionSemanticLabel,
+            button: true,
+            child: TextButton(
+              style: ButtonStyle(
+                textStyle: WidgetStatePropertyAll(type.control),
               ),
+              onPressed: onAction,
+              child: Text(actionLabel!, textAlign: TextAlign.center),
             ),
+          );
+    final content = Container(
+      margin: const EdgeInsets.only(bottom: MileafSpace.s12),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(MileafSpace.s16),
+        border: Border.all(color: colors.line, width: MileafStroke.painted),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        MileafSpace.s12,
+        MileafSpace.s8,
+        MileafSpace.s12,
+        MileafSpace.s8,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              MileafIcon(
+                icon ?? MileafIconName.info,
+                stroke: MileafIconMetrics.controlStroke,
+                size: MileafIconMetrics.inline,
+                color: color,
+              ),
+              SizedBox(width: stacked ? MileafSpace.s4 : MileafSpace.s8),
+              Expanded(
+                child: Semantics(
+                  liveRegion: liveRegion,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        message,
+                        // V04：状态条正文保持 text，语义色只交给状态图标，
+                        // 避免浅色 10% 同色底把状态文字压到 4.5 以下。
+                        style: type.subheadline.copyWith(color: colors.text),
+                      ),
+                      if (statusLine != null) ...[
+                        const SizedBox(height: MileafSpace.s4),
+                        Text(
+                          statusLine!,
+                          style: type.footnote.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (!stacked && action != null) action,
+            ],
           ),
-          if (onAction != null && actionLabel != null)
-            Semantics(
-              label: actionSemanticLabel,
-              button: true,
-              child: TextButton(onPressed: onAction, child: Text(actionLabel!)),
-            ),
+          if (stacked && action != null) action,
         ],
       ),
     );

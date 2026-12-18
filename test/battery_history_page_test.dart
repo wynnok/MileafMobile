@@ -16,6 +16,7 @@ import 'package:mileaf/src/activity_timeline_section.dart';
 import 'package:mileaf/src/drive_detail_page.dart';
 import 'package:mileaf/src/design/components/components.dart';
 import 'package:mileaf/src/design/layout.dart';
+import 'package:mileaf/src/design/semantic.dart';
 import 'package:mileaf/src/design/theme.dart';
 import 'package:mileaf/src/auth_contract.g.dart' show Freshness;
 import 'package:mileaf/src/session.dart';
@@ -232,6 +233,7 @@ Future<VehicleWorkspace> pumpBatteryHistory(
   BatteryMetric metric = BatteryMetric.level,
   CurrencySettings? currency,
   bool settle = true,
+  GlobalKey? boundary,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -266,20 +268,24 @@ Future<VehicleWorkspace> pumpBatteryHistory(
   addTearDown(session.dispose);
   addTearDown(workspace.dispose);
   await tester.pumpWidget(
-    MaterialApp(
-      theme: mileafTheme(brightness),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(textScale)),
-        child: child!,
-      ),
-      home: BatteryHistoryPage(
-        workspace: workspace,
-        initialWindow: window,
-        initialMetric: metric,
-        onViewChanged: views?.add,
-        timelineSlot: timelineSlot,
-        currency: settings,
+    RepaintBoundary(
+      key: boundary,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: mileafTheme(brightness),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: BatteryHistoryPage(
+          workspace: workspace,
+          initialWindow: window,
+          initialMetric: metric,
+          onViewChanged: views?.add,
+          timelineSlot: timelineSlot,
+          currency: settings,
+        ),
       ),
     ),
   );
@@ -350,7 +356,17 @@ void main() {
     server.points[1]!.last['usable_soc_pct'] = null;
     final views = <BatteryHistoryView>[];
     await pumpBatteryHistory(tester, server, views: views);
+    final selected = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('battery-reading')),
+    );
+    expect(selected.solid, isTrue);
+    expect(selected.hue, MileafDataDomain.energy.hue);
     await tapChip(tester, '可用电量');
+    final missingAtMoment = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('battery-reading')),
+    );
+    expect(missingAtMoment.solid, isFalse);
+    expect(missingAtMoment.hue, isNull);
     expect(views.last.selectedAt, newest);
     expect(views.last.selectedValue, isNull);
     expect(find.textContaining('该时刻没有记录'), findsWidgets);
@@ -497,10 +513,16 @@ void main() {
         },
       };
     await pumpBatteryHistory(tester, server);
-    expect(find.textContaining('0 %'), findsWidgets);
+    final reading = tester.widget<MileafModuleCard>(
+      find.byKey(const ValueKey('battery-reading')),
+    );
+    expect(reading.solid, isTrue, reason: '真实 0% 是有效读数');
+    expect(reading.hue, MileafDataDomain.energy.hue);
+    expect(find.textContaining('0%'), findsWidgets);
     await tapChip(tester, '可用电量');
     expect(find.textContaining('没有可用记录'), findsOneWidget);
     expect(find.byKey(const ValueKey('battery-history-chart')), findsNothing);
+    expect(find.byKey(const ValueKey('battery-reading')), findsNothing);
   });
 
   testWidgets('首次请求失败可重试，重试成功后出图', (tester) async {
@@ -839,6 +861,7 @@ void main() {
         ActivityKind.charging,
       ],
     );
+    expect(activityKindHue(ActivityKind.offline), MileafHue.mutedPlum);
     final dec1 = find.byKey(const ValueKey('activity-day-12-1'));
     final nov30 = find.byKey(const ValueKey('activity-day-11-30'));
     expect(dec1, findsOneWidget);

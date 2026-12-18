@@ -9,10 +9,8 @@ import 'tokens.dart';
 abstract final class MileafLayout {
   const MileafLayout._();
 
-  static double pageInset(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= MileafBreakpoints.wide
-      ? MileafSpace.s24
-      : MileafSpace.s20;
+  /// Prism spec S04.1：页面左右边距统一 16（原型 390 视口实测 16）。
+  static double pageInset(BuildContext context) => MileafSpace.s16;
 
   /// Horizontal inset inside the accepted card-form hero (Spec §6.3).
   static double heroInset(BuildContext context) => MileafSpace.cardPad;
@@ -41,8 +39,19 @@ abstract final class MileafLayout {
       ? MileafSpace.chartHeightWide
       : MileafSpace.chartHeight;
 
+  /// Prism S05.3：根页焦点卡的柱图按原型绘图区 92（含轴约 124），不再用
+  /// 详情曲线那档 160——根页要在一屏里放下焦点卡与下一条内容。
+  /// 宽视口升到 116，避免柱子被拉成细线。
+  static double rootChartHeight(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= MileafBreakpoints.wide
+      ? 116
+      : MileafSpace.rootChartHeight;
+
   /// The display role retains its size at every width; callers reflow.
   static double heroDisplaySize(BuildContext context) => MileafType.displaySize;
+
+  /// Prism §5.5：概览核心续航的角色尺寸（44），比通用 display 大一档。
+  static double heroRangeSize(BuildContext context) => MileafType.rangeSize;
 
   /// Duration that collapses to zero when reduce motion is requested.
   static Duration motion(BuildContext context, Duration duration) =>

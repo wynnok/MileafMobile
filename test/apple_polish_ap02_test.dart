@@ -177,16 +177,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final lenses = find.byType(MileafGlassSurface);
+        final lenses = find.byType(MileafControlLens);
         final title = tester.getRect(_expandedTitle);
-        final titleSize = _fontSize(tester, _expandedTitle);
+        // Prism S05.4：车辆胶囊与设置圆钮视觉高按 topCapsuleHeight 36 落地，
+        // 不再随大标题字号；命中区仍 44/48。
+        final lensHeight = MileafSpace.topCapsuleHeight;
         final touch = platform == TargetPlatform.iOS ? 44.0 : 48.0;
         expect(lenses, findsNWidgets(2));
-        expect(tester.getSize(lenses.last), Size.square(titleSize));
+        expect(tester.getSize(lenses.last), Size.square(lensHeight));
         final inkWells = find.byWidgetPredicate((widget) => widget is InkWell);
         for (var index = 0; index < 2; index++) {
           final lens = tester.getRect(lenses.at(index));
-          expect(lens.height, titleSize);
+          expect(lens.height, lensHeight);
           expect(lens.center.dy, closeTo(title.center.dy, .01));
           final ink = inkWells.at(index);
           final box = tester.renderObject<RenderBox>(ink);
@@ -203,26 +205,14 @@ void main() {
       await _pump(tester, _shell());
       final lenses = find.descendant(
         of: find.byType(MileafTopBar),
-        matching: find.byType(MileafGlassSurface),
+        matching: find.byType(MileafControlLens),
       );
       expect(lenses, findsWidgets, reason: '玻璃路径下车辆胶囊与设置圆钮都是镜片');
-      final painter =
-          tester
-                  .widgetList<CustomPaint>(
-                    find.descendant(
-                      of: lenses.first,
-                      matching: find.byWidgetPredicate(
-                        (widget) =>
-                            widget is CustomPaint &&
-                            widget.painter is LiquidGlassPainter,
-                      ),
-                    ),
-                  )
-                  .first
-                  .painter!
-              as LiquidGlassPainter;
-      expect(painter.fillTop.a, MileafMaterialMetrics.controlGlassOpacity);
-      expect(painter.sheen, isNotNull);
+      expect(_barBackdrop, findsNWidgets(2));
+      for (final filter in tester.widgetList<BackdropFilter>(_barBackdrop)) {
+        expect(filter.filter.toString(), contains('blur(18.0, 18.0'));
+      }
+      await _pump(tester, _shell(), highContrast: true);
       expect(_barBackdrop, findsNothing);
     });
 
@@ -233,7 +223,7 @@ void main() {
 
       expect(tester.getSize(find.byType(MileafTopBar)).height, _expanded);
       expect(_barMaterial, findsNothing);
-      expect(_barBackdrop, findsNothing);
+      expect(_barBackdrop, findsNWidgets(2));
 
       scroll.value = 8;
       await tester.pump();
@@ -243,7 +233,7 @@ void main() {
       );
       expect(tester.widget<Opacity>(_expandedLayer).opacity, closeTo(.5, .01));
       expect(tester.widget<Opacity>(_collapsedLayer).opacity, closeTo(.5, .01));
-      expect(_barBackdrop, findsOneWidget, reason: '半收起时磨砂已出现');
+      expect(_barBackdrop, findsNWidgets(2), reason: '滚动时仍仅两个控件有模糊');
 
       for (final value in [16.0, 100.0]) {
         scroll.value = value;
@@ -312,7 +302,7 @@ void main() {
         expect(tester.takeException(), isNull);
         final content = width >= MileafBreakpoints.wide
             ? MileafBreakpoints.maxContent
-            : width - 2 * MileafSpace.s20;
+            : width - 2 * MileafSpace.s16;
         final capsule = tester.getRect(
           find.byKey(const ValueKey('top-bar-vehicle')),
         );
@@ -697,7 +687,8 @@ void main() {
       await pushPage(tester, onMore: () {});
       expect(
         DefaultTextStyle.of(tester.element(find.text('行程详情'))).style.fontSize,
-        MileafType.headlineSize,
+        // Prism S05.5：二级导航标题从 headline 升为 title2（22/600）。
+        MileafType.title2Size,
       );
       expect(
         tester
@@ -714,7 +705,7 @@ void main() {
       expect(find.byTooltip('更多'), findsOneWidget);
     });
 
-    testWidgets('内容经过时二级导航切磨砂，静止时与 canvas 同底（R26）', (tester) async {
+    testWidgets('内容经过时二级导航保持实色，静止时与 canvas 同底（R26）', (tester) async {
       await _pump(
         tester,
         Builder(
@@ -737,7 +728,7 @@ void main() {
 
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -400));
       await tester.pumpAndSettle();
-      expect(frosted(), findsOneWidget, reason: '内容经过时换磨砂材质');
+      expect(frosted(), findsNothing, reason: 'V05 内容经过时仅用不透明遮罩');
 
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 400));
       await tester.pumpAndSettle();

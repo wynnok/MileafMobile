@@ -513,9 +513,9 @@ void main() {
       reason: '读数头日期行用 DF1',
     );
     expect(
-      find.descendant(of: readout, matching: find.text('6 CNY')),
+      find.descendant(of: readout, matching: find.text('¥6')),
       findsOneWidget,
-      reason: '费用读数按服务端币种代码带单位',
+      reason: '费用读数按服务端币种符号带单位（Prism 原型 ¥186.40 口径）',
     );
     final offset = tabOffset(tester, OverviewPage);
     expect(offset, greaterThan(0));
@@ -537,8 +537,9 @@ void main() {
       reason: '主入口往返后仍按日期保留已选点',
     );
     expect(
-      find.descendant(of: readout, matching: find.text('6 CNY')),
+      find.descendant(of: readout, matching: find.text('¥6')),
       findsOneWidget,
+      reason: '往返后费用读值仍按币种符号带单位',
     );
     expect(tabOffset(tester, OverviewPage), closeTo(offset, 1));
     expect(tester.takeException(), isNull);

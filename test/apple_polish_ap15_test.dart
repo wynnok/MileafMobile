@@ -86,7 +86,17 @@ void main() {
     );
     await tester.tap(find.text('补能'));
     await tester.pumpAndSettle();
-    expect(find.text('按结束日期统计'), findsOneWidget);
+    // Prism S14.2：图表卡的名称与口径由卡头 MileafPeriodHeader 承担，图内标题行
+    // 关闭（showHeading=false）；副标题仍随图表语义朗读，不裁成「按结束日」。
+    final chart = tester.widget<TimeSeriesChart>(
+      find.descendant(
+        of: find.byKey(const ValueKey('charging-trend-card')),
+        matching: find.byType(TimeSeriesChart),
+      ),
+    );
+    expect(chart.subtitle, '按结束日期统计', reason: '口径措辞不变');
+    expect(chart.showHeading, isFalse, reason: '图内标题行由卡头替代');
+    expect(find.text('按结束日期统计'), findsNothing);
     expect(find.text('按结束日'), findsNothing);
     expect(find.textContaining(RegExp(r'^\d{1,2}/\d{1,2}$')), findsNothing);
   });

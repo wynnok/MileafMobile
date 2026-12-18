@@ -352,48 +352,37 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('记录行有统一横向内边，只在行间画分隔线，末行无线且卡片裁剪', (tester) async {
+    testWidgets('V08 同日记录独立成卡，整卡可点、内边统一、组内间隔 12', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpWorkspace(tester);
       await openDrives(tester);
-      // MG05 结构映射：记录行由 MileafDataRow 改为带 drive-N key 的行内
-      // InkWell（读值网格结构），起始线与分隔线规则不变，探针改走行 key。
-      final rows = [
-        find.byKey(const ValueKey('drive-17')),
-        find.byKey(const ValueKey('drive-16')),
-      ];
-      var checked = 0;
-      for (final row in rows) {
-        final card = find
-            .ancestor(of: row, matching: find.byType(MileafGroupCard))
-            .first;
-        if (card.evaluate().isEmpty) continue;
-        checked++;
-        final cardRect = tester.getRect(card);
-        final rowRect = tester.getRect(row);
-        expect(
-          rowRect.left - cardRect.left,
-          greaterThanOrEqualTo(12),
-          reason: 'P02 行文字距卡片左缘 ≥12',
+      final cards = <Rect>[];
+      for (final id in [17, 16]) {
+        final row = find.byKey(ValueKey('drive-$id'));
+        final card = find.ancestor(
+          of: row,
+          matching: find.byType(MileafGroupCard),
         );
-        expect(cardRect.right - rowRect.right, greaterThanOrEqualTo(12));
-        expect(rowRect.bottom, lessThanOrEqualTo(cardRect.bottom + 0.5));
+        expect(tester.widget<MileafGroupCard>(card).clip, isTrue);
+        expect(rowsIn(card), 1);
+        expect(hairlinesIn(card), 0);
+        final rect = tester.getRect(card);
+        cards.add(rect);
+        expect(tester.getRect(row), rect);
+        final badge = find.descendant(
+          of: row,
+          matching: find.byType(MileafIconBadge),
+        );
+        expect(tester.getRect(badge).left - rect.left, MileafSpace.cardPad);
+        final arrow = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (w) => w is MileafIcon && w.name == MileafIconName.chevron,
+          ),
+        );
+        expect(rect.right - tester.getRect(arrow).right, MileafSpace.cardPad);
       }
-      expect(checked, greaterThan(0));
-      // 每天一张分组卡：行数与分隔线数只差 1（末行不画线）。
-      final firstCard = find
-          .ancestor(
-            of: find.byKey(const ValueKey('drive-17')),
-            matching: find.byType(MileafGroupCard),
-          )
-          .first;
-      final group = tester.widget<MileafGroupCard>(firstCard);
-      expect(group.clip, isTrue, reason: '卡片裁到圆角，末行线不会突破圆角');
-      expect(rowsIn(firstCard), 2);
-      expect(hairlinesIn(firstCard), 1);
-      final lastRow = tester.getRect(find.byKey(const ValueKey('drive-16')));
-      final cardRect = tester.getRect(firstCard);
-      expect(lastRow.bottom, lessThanOrEqualTo(cardRect.bottom));
+      expect(cards.last.top - cards.first.bottom, MileafSpace.s12);
       expect(tester.takeException(), isNull);
       semantics.dispose();
     });
@@ -553,13 +542,14 @@ void main() {
           )
           .first;
       final cardRect = tester.getRect(card);
-      // 大字时下钻换到下一行并左对齐：它到卡片左缘只有一个卡内边距，
-      // 也就是说右侧不再有按钮挤占句子的宽度。
-      final drill = tester.getRect(find.text('查看对比明细'));
+      // V04 胶囊自身左对齐，文字前还有内边距与比较图标。
+      final drill = tester.getRect(
+        find.widgetWithText(MileafFocusPill, '查看对比明细'),
+      );
+      expect(drill.left - cardRect.left, closeTo(MileafSpace.cardPad, .5));
       expect(
-        drill.left - cardRect.left,
-        lessThanOrEqualTo(MileafSpace.cardPad),
-        reason: '大字时下钻在句子下一行左对齐（实际 ${drill.left - cardRect.left}）',
+        drill.top,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('与上月同期持平')).dy),
       );
       expect(drill.width, lessThan(cardRect.width));
       // 比较句因此占满整行宽度：卡内正文宽度 > 卡片宽度的一半。
@@ -598,20 +588,34 @@ void main() {
       expect(find.text('使用偏好'), findsOneWidget);
       expect(find.text('当前站点'), findsOneWidget);
       expect(find.byType(MileafGroupCard), findsNWidgets(2));
-      expect(find.byType(MileafGroupRow), findsNWidgets(5));
+      expect(find.byType(MileafGroupRow), findsNothing);
       // 旧的两行数据行（第二行说明）退场：每行现在只有标题与尾部值。
       expect(find.text('版本与兼容性'), findsNothing);
       expect(find.byType(MileafDataRow), findsNothing);
-      for (final row in tester.widgetList<MileafGroupRow>(
-        find.byType(MileafGroupRow),
-      )) {
-        expect(row.meta, isNull, reason: 'P12 设置行为单行 52');
-      }
-      final heights = tester
-          .widgetList<MileafGroupRow>(find.byType(MileafGroupRow))
-          .map((row) => tester.getSize(find.byWidget(row)).height);
-      for (final height in heights) {
-        expect(height, greaterThanOrEqualTo(MileafGroupRow.rowHeight));
+      // P11（Prism S15.4）：五行设置项都带 32 彩色分类底座，行高 72。
+      expect(find.byType(MileafIconBadge), findsNWidgets(5));
+      expect(
+        tester
+            .widgetList<MileafIconBadge>(find.byType(MileafIconBadge))
+            .map((badge) => badge.hue),
+        [
+          MileafHue.sky,
+          MileafHue.plum,
+          MileafHue.mint,
+          MileafHue.coral,
+          MileafHue.mutedPlum,
+        ],
+        reason: '图标底座按语义分配：地图/外观/站点/币种/服务信息',
+      );
+      for (final label in ['地图', '外观', '站点连接', '币种', '服务信息']) {
+        final row = find
+            .ancestor(of: find.text(label), matching: find.byType(Material))
+            .first;
+        expect(
+          tester.getSize(row).height,
+          greaterThanOrEqualTo(MileafSpace.rowMin),
+          reason: label,
+        );
       }
       expect(tester.takeException(), isNull);
     });
@@ -620,19 +624,22 @@ void main() {
       await pumpWorkspace(tester);
       await openSettings(tester);
       final colors = const MileafColors.light();
-      final title = tester.widget<Text>(find.text('地图'));
+      final title = tester.widget<Text>(find.text('币种'));
       final styles = MileafTextStyles.of(tester.element(find.text('地图')));
       expect(title.style?.fontSize, styles.body.fontSize);
       expect(title.style?.fontWeight, FontWeight.w400);
       expect(title.style?.color, colors.text);
-      final valueRow = tester.widget<MileafGroupRow>(
-        find.byWidgetPredicate(
-          (widget) => widget is MileafGroupRow && widget.value == '未设置',
-        ),
+      // 右值统一 13、textMuted（P11 起不再借用行组件的 body 值）。
+      final value = tester.widget<Text>(find.text('未设置'));
+      expect(value.style?.fontSize, styles.footnote.fontSize);
+      expect(value.style?.color, colors.textMuted);
+      final badges = tester.widgetList<MileafIconBadge>(
+        find.byType(MileafIconBadge),
       );
-      expect(valueRow.value, '未设置');
-      final leading = tester.widgetList<MileafIcon>(find.byType(MileafIcon));
-      expect(leading.any((icon) => icon.name == MileafIconName.mapPin), isTrue);
+      expect(
+        badges.any((badge) => badge.icon == MileafIconName.mapPin),
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -681,13 +688,14 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('期间卡只有一个 metricLg，车况只有一个 display', (tester) async {
+    testWidgets('V07 期间里程 32，车况续航 44', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpWorkspace(tester);
       final viewport = tester.getRect(find.byType(RefreshIndicator));
       final roles = measureValueRoles(tester, viewport: viewport);
-      expect(roles.display, ['320 km'], reason: 'R21.1 每视口最多一个 display');
-      expect(roles.metricLg, ['960.0 km'], reason: 'R21.1 每视口最多一个 metricLg');
+      expect(roles.display, isEmpty);
+      expect(roles.metricLg, unorderedEquals(['概览', '960.0 km']));
+      expect(roles.range, ['320 km'], reason: 'R21.1 每视口最多一个 range');
       expect(tester.takeException(), isNull);
       semantics.dispose();
     });
@@ -884,26 +892,51 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('360x800 首屏：用车专题第一行两张卡片完整可见', (tester) async {
+    testWidgets('360x800 首屏：一体化趋势卡完整可见，专题入口首屏可发现', (tester) async {
       final semantics = tester.ensureSemantics();
       // §6 基准：360×800、safeArea 上下各 24、100% 字号。
       await pumpInsights(tester, size: const Size(360, 800), safeArea: true);
       final bar = tester.getTopLeft(find.byType(MileafNavBar)).dy;
+      // Prism S14.1 替代旧首屏预算：抬头与主值合成一体化里程趋势卡、柱图并入
+      // 卡内下部，因此首屏承诺改为「主卡整卡在首屏内 + 专题入口顶部露出」，
+      // 而非旧结构的「专题第一行两张卡片完整可见」。
+      final trendCard = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('每日里程'),
+              matching: find.byType(MileafModuleCard),
+            )
+            .first,
+      );
+      expect(
+        trendCard.bottom,
+        lessThanOrEqualTo(bar),
+        reason: '一体化里程趋势卡整卡落在首屏内，底边 ${trendCard.bottom} vs 导航上沿 $bar',
+      );
       for (final topic in const ['节奏', '能耗']) {
-        final rect = tester.getRect(
-          find
-              .ancestor(
-                of: find.byKey(ValueKey('statistics-topic-$topic')),
-                matching: find.byType(MileafModuleCard),
-              )
-              .first,
+        final cardFinder = find
+            .ancestor(
+              of: find.byKey(ValueKey('statistics-topic-$topic')),
+              matching: find.byType(MileafModuleCard),
+            )
+            .first;
+        final rect = tester.getRect(cardFinder);
+        // 入口第一行顶部露出导航上沿，用户能看到「还有更多专题可下滑」。
+        expect(
+          rect.top,
+          lessThan(bar),
+          reason: '专题入口 $topic 顶部在首屏露出（${rect.top} < $bar）',
+        );
+        expect(rect.height, greaterThan(0), reason: '专题入口 $topic 不被压扁');
+        expect(rect.left, greaterThanOrEqualTo(0), reason: '专题入口 $topic 不左溢出');
+        expect(rect.right, lessThanOrEqualTo(360), reason: '专题入口 $topic 不右溢出');
+        final title = tester.getRect(
+          find.descendant(of: cardFinder, matching: find.text(topic)).first,
         );
         expect(
-          rect.bottom,
-          lessThanOrEqualTo(bar),
-          reason:
-              'P06 专题第一行两张卡片完整可见（$topic），'
-              '底边 ${rect.bottom} vs 导航上沿 $bar',
+          title.top,
+          lessThan(bar),
+          reason: '专题入口 $topic 的标题在首屏内可见（${title.top} < $bar）',
         );
       }
       expect(tester.takeException(), isNull);
@@ -1043,17 +1076,18 @@ int rowsIn(Finder scope) => find
 
 /// R21.7 的等价测量：MileafNumber 用 Text.rich 承载数值（样式在 span 上），
 /// 现有层级探针只读 Text.style，因此这里连同 textSpan 的样式一起判定角色。
-({List<String> display, List<String> metricLg}) measureValueRoles(
-  WidgetTester tester, {
-  required Rect viewport,
-}) {
+({List<String> display, List<String> metricLg, List<String> range})
+measureValueRoles(WidgetTester tester, {required Rect viewport}) {
   final display = <String>[];
   final metricLg = <String>[];
+  final range = <String>[];
   for (final element in find.byType(Text).evaluate()) {
     final widget = element.widget as Text;
     final style = widget.style ?? (widget.textSpan?.style);
     final size = style?.fontSize;
-    if (size != MileafType.displaySize && size != MileafType.metricLgSize) {
+    if (size != MileafType.displaySize &&
+        size != MileafType.metricLgSize &&
+        size != MileafType.rangeSize) {
       continue;
     }
     final box = element.renderObject;
@@ -1061,9 +1095,14 @@ int rowsIn(Finder scope) => find
     final rect = box.localToGlobal(Offset.zero) & box.size;
     if (!rect.overlaps(viewport)) continue;
     final text = widget.textSpan?.toPlainText() ?? widget.data ?? '';
-    (size == MileafType.displaySize ? display : metricLg).add(text);
+    (size == MileafType.displaySize
+            ? display
+            : size == MileafType.metricLgSize
+            ? metricLg
+            : range)
+        .add(text);
   }
-  return (display: display, metricLg: metricLg);
+  return (display: display, metricLg: metricLg, range: range);
 }
 
 /// 绘图区（TimeSeriesChart 内面积最大的 CustomPaint）。

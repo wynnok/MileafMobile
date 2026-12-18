@@ -28,6 +28,7 @@ TextStyle _style({
 class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
   const MileafTextStyles({
     required this.display,
+    required this.range,
     required this.metricLg,
     required this.metricMd,
     required this.metricSm,
@@ -45,28 +46,35 @@ class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
     display: _style(
       size: MileafType.displaySize,
       height: MileafType.displayHeight,
-      weight: MileafType.weightMedium,
+      weight: MileafType.weightSemiBold,
       tracking: MileafType.displayTracking,
+      color: colors.text,
+    ),
+    range: _style(
+      size: MileafType.rangeSize,
+      height: MileafType.rangeHeight,
+      weight: MileafType.weightSemiBold,
+      tracking: MileafType.rangeTracking,
       color: colors.text,
     ),
     metricLg: _style(
       size: MileafType.metricLgSize,
       height: MileafType.metricLgHeight,
-      weight: MileafType.weightMedium,
+      weight: MileafType.weightSemiBold,
       tracking: MileafType.metricLgTracking,
       color: colors.text,
     ),
     metricMd: _style(
       size: MileafType.metricMdSize,
       height: MileafType.metricMdHeight,
-      weight: MileafType.weightMedium,
+      weight: MileafType.weightSemiBold,
       tracking: MileafType.metricMdTracking,
       color: colors.text,
     ),
     metricSm: _style(
       size: MileafType.metricSmSize,
       height: MileafType.metricSmHeight,
-      weight: MileafType.weightMedium,
+      weight: MileafType.weightSemiBold,
       tracking: MileafType.metricSmTracking,
       color: colors.text,
     ),
@@ -140,6 +148,10 @@ class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
       caption.copyWith(fontWeight: MileafType.weightMedium);
 
   final TextStyle display;
+
+  /// Prism §5.5：概览核心续航 44/600（全应用最大读数）。
+  final TextStyle range;
+
   final TextStyle metricLg;
   final TextStyle metricMd;
   final TextStyle metricSm;
@@ -194,6 +206,7 @@ class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
   @override
   MileafTextStyles copyWith({
     TextStyle? display,
+    TextStyle? range,
     TextStyle? metricLg,
     TextStyle? metricMd,
     TextStyle? metricSm,
@@ -207,6 +220,7 @@ class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
     TextStyle? caption,
   }) => MileafTextStyles(
     display: display ?? this.display,
+    range: range ?? this.range,
     metricLg: metricLg ?? this.metricLg,
     metricMd: metricMd ?? this.metricMd,
     metricSm: metricSm ?? this.metricSm,
@@ -229,4 +243,14 @@ class MileafTextStyles extends ThemeExtension<MileafTextStyles> {
 extension MileafTextContext on BuildContext {
   /// Shorthand for the type scale: `context.type.headline`.
   MileafTextStyles get type => MileafTextStyles.of(this);
+
+  TextStyle get inputStyle {
+    final theme = Theme.of(this);
+    final size = theme.typography.englishLike.bodyLarge!.fontSize!;
+    final padding = theme.inputDecorationTheme.contentPadding!.vertical;
+    return type.body.copyWith(
+      fontSize: size,
+      height: (MileafSpace.inputMinHeight - padding) / size,
+    );
+  }
 }
