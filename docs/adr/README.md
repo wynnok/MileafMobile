@@ -24,14 +24,16 @@
 | [0016](0016-chromatic-language.md) | 语义色相与图标秩序：一动作色 + 六数据身份色 | accepted，已实施 | 取代 [0006](0006-appearance-and-accent.md) 的单强调色纪律；D2（三级强度）与 D3（5%/2% 预算）被 [0017](0017-chromatic-intensity.md) 取代 |
 | [0017](0017-chromatic-intensity.md) | 鲜明度 v2：把彩色从细线与浅洗搬到亮面 | accepted，已实施 | 取代 [0016](0016-chromatic-language.md) 的 D2/D3，色面和入口增量见 [0018](0018-visual-hierarchy.md) |
 | [0018](0018-visual-hierarchy.md) | 让首屏主读数承担视觉重心 | 配色与控件玻璃已实施，其余提案 | 基于 [0017](0017-chromatic-intensity.md) 落地焦点、记录、专题入口和非底栏玻璃 |
-| [0019](0019-content-surfaces.md) | 统一内容色面与玻璃材质 | 已实施 | 层级与材质沿用，色值见 0021 |
+| [0019](0019-content-surfaces.md) | 统一内容色面与玻璃材质 | 已实施 | 层级沿用，当前材质与配色见 0024 |
 | [0020](0020-jade-palette.md) | 以青绿为主的五色体系 | 历史 | 取色由 0021 接续 |
-| [0021](0021-sky-mint-palette.md) | 天蓝与薄荷配色 | 现行 | 深青动作、六域色面、底栏原样 |
+| [0021](0021-sky-mint-palette.md) | 天蓝与薄荷配色 | 历史（取色由 0023 接续） | 深青动作、六域色面、底栏原样 |
 | [0022](0022-owner-experience.md) | 四个主页面内的车主体验扩展 | accepted，[A 批本地复核](../implementation/owner-experience/S09.md)，外部待验 | [增量规格](../specs/owner-experience.md) · [实施票据](../specs/owner-experience-tickets.md) |
+| [0023](0023-prism-ui-system.md) | Prism 全量视觉体系：统一取色、间距、材质与图表参数 | accepted（配色与焦点层已由 0024 接续） | 取代 [0021](0021-sky-mint-palette.md) 取色；收窄 [0018](0018-visual-hierarchy.md)/[0019](0019-content-surfaces.md) 的玻璃与色面；配色与焦点层由 [0024](0024-volt-ceramic.md) 接续（已渲染，待用户评审）；沿用 [0016](0016-chromatic-language.md)，[0022](0022-owner-experience.md) 内容范围不变 · [规格](../specs/prism-ui-system.md) · [票据](../specs/prism-ui-system-tickets.md) · [实施记录](../implementation/prism-ui-redesign.md) |
+| [0024](0024-volt-ceramic.md) | 电光瓷配色与焦点卡（含长期专题附记） | accepted（已实施、已渲染，待用户评审） | 接续并取代 [0023](0023-prism-ui-system.md) 的配色和焦点层，冻结底栏 · [规格](../specs/volt-ceramic.md) · [票据](../specs/volt-ceramic-tickets.md) · [实施说明](../implementation/volt-ceramic.md) |
 
 ## 阅读建议
 
-- 想理解**现在的视觉为什么长这样**：从 [0021](0021-sky-mint-palette.md) → [0020](0020-jade-palette.md) → [0019](0019-content-surfaces.md) → [0018](0018-visual-hierarchy.md) → [0017](0017-chromatic-intensity.md) → [0016](0016-chromatic-language.md) 往回读 [0015](0015-days-matter-language-migration.md) → [0014](0014-apple-polish.md) → [0012](0012-apple-design-renewal.md) → [0011](0011-ui-ux-refinement.md) → [0006](0006-appearance-and-accent.md) → [0003](0003-visual-direction-a.md)。
+- 想理解**现在的视觉为什么长这样**：从 [0024](0024-volt-ceramic.md)（当前方案）→ [0023](0023-prism-ui-system.md)（继承条款）→ [0021](0021-sky-mint-palette.md) → [0020](0020-jade-palette.md) → [0019](0019-content-surfaces.md) → [0018](0018-visual-hierarchy.md) → [0017](0017-chromatic-intensity.md) → [0016](0016-chromatic-language.md) 往回读 [0015](0015-days-matter-language-migration.md) → [0014](0014-apple-polish.md) → [0012](0012-apple-design-renewal.md) → [0011](0011-ui-ux-refinement.md) → [0006](0006-appearance-and-accent.md) → [0003](0003-visual-direction-a.md)。
 - 想理解**数据边界与写入例外**：[0005](0005-active-charging-evidence.md)、[0007](0007-missing-charging-cost-entry.md)。
 - 想理解**地图与设置**：[0002](0002-map-provider.md)、[0008](0008-user-amap-key.md)、[0009](0009-settings-navigation.md)、[0010](0010-map-settings-visual.md)。
 

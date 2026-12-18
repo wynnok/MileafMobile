@@ -3,12 +3,12 @@
 - 默认使用中文沟通。产品中文名「行笺」，英文名「Mileaf」。
 - Flutter（Android + iOS）客户端，经自建 Mileaf Server 只读展示 TeslaMate 数据；Grafana 只是指标参考，不要求逐项一致或迁移桌面布局。
 
-## 当前状态（2026-11-24）
+## 当前状态（2026-12-18）
 
-- 版本 `0.1.3+4`；`main` 是唯一开发主线。
+- 版本 `0.1.5+6`；`main` 是唯一开发主线。
 - 已交付（代码 + 自动化）：连接与显式初始化、登录与会话、车辆切换、概览、行程列表与详情、充电列表与详情、统计（总览 + 六个专题）、设置（外观 / 地图 / 站点 / 币种 / 服务信息）、缺失充电费用补录、双端地图。
-- 设计增量按序叠加：ADR 0003 A「夜航」→ 0006 外观 v2 → 0011 UI/UX 精修 → 0012 Apple 焕新 → 0014 Apple 质感 → 0015 理念迁移 → 0016 色彩与图标秩序 → 0017 鲜明度 v2 → 0018 焦点配色与控件玻璃 → 0019 统一内容色面 → 0020 青绿五色体系 → **0021 天蓝与薄荷（现行）**。取色以 0021 为准，色面层级与玻璃沿用 0019。
-- 自动化基线：`tool/flutterw analyze --no-pub lib test` 仅 1 条既有 info（`test/apple_polish_ap10_test.dart:342`）；全量测试记录见 `docs/agents/history.md`。
+- 设计增量按序叠加：ADR 0003 A「夜航」→ 0006 外观 v2 → 0011 UI/UX 精修 → 0012 Apple 焕新 → 0014 Apple 质感 → 0015 理念迁移 → 0016 色彩与图标秩序 → 0017 鲜明度 v2 → 0018 焦点配色与控件玻璃 → 0019 统一内容色面 → 0020 青绿五色体系 → 0021 天蓝与薄荷 → 0023 Prism → **0024 电光瓷**。电光瓷未覆盖的细节以 [ADR 0023](docs/adr/0023-prism-ui-system.md) 和 [Prism 规格 S01–S18](docs/specs/prism-ui-system.md) 为准，0021 转为历史；色面层级沿用 0019，玻璃范围按 0024 收窄为顶栏控件、下拉菜单与冻结底栏。PR-01…PR-19 主体已落地，PR-07 文案守卫已闭环、PR-16 含 560/700 宽样张、PR-19 渲染图集已重出（专属 CJK 渲染字体与八类目录），最终视觉仍待用户评审；进度与分包记录见 [prism-ui-redesign.md](docs/implementation/prism-ui-redesign.md) 与 [分包目录](docs/implementation/prism-ui-redesign/README.md)。
+- [电光瓷 ADR 0024](docs/adr/0024-volt-ceramic.md) 已确认，VC-01…VC-12 已实施、已渲染，待用户视觉评审。[V01–V12](docs/specs/volt-ceramic.md) 优先于 Prism 对应条款，底栏冻结。见[票据](docs/specs/volt-ceramic-tickets.md)和[实施与验证记录](docs/implementation/volt-ceramic.md)。
 - 仍未完成：真机、真实站点、真实底图（#11）、设备性能（#16）、整机与 Grafana 复核（#17）；ADR 0016 的 MC12 图册尚未采集（0017 的四页样张已在 `docs/implementation/chromatic-intensity-renders/`）。
 - GitHub 跟踪：#1（首版 Spec）、#11 / #16 / #17（外部验收）、#27（早期代表页具名视觉验收）。阅读体验 #22–#26 与 UI/UX #28–#40 已有代码和验证记录，历史验收依据见 `docs/implementation/ui-ux-refinement/U12.md`。
 

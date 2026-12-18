@@ -7,6 +7,8 @@
 | 你想做什么 | 从哪开始 |
 | --- | --- |
 | 了解产品做什么、给谁 | [product/product-brief.md](product/product-brief.md) → [product/mobile-experience.md](product/mobile-experience.md) |
+| 评审电光瓷（已实施、已渲染） | [ADR 0024](adr/0024-volt-ceramic.md) → [规格 V01–V12，含长期同页 V11.1](specs/volt-ceramic.md) → [分包与提示词](specs/volt-ceramic-tickets.md) → [实施说明](implementation/volt-ceramic.md) |
+| 查看 Prism 全量 UI 重构（继承条款） | [ADR 0023](adr/0023-prism-ui-system.md) → [Prism 规格 S01–S18](specs/prism-ui-system.md) → [票据 PR-00…PR-19](specs/prism-ui-system-tickets.md) |
 | 推进车主体验 | [ADR 0022](adr/0022-owner-experience.md) → [增量规格](specs/owner-experience.md) → [首批组合](specs/owner-experience-tickets.md#a-首批组合) |
 | 知道某个决定为什么这么定 | [adr/README.md](adr/README.md) |
 | 查验收条款（R/P/S/G、CL、MG、L…） | [specs/](specs/)（下表按主题分组） |
@@ -32,6 +34,8 @@
 
 | 主题 | 规格 | 实施 tickets | 交付手册 |
 | --- | --- | --- | --- |
+| **电光瓷 Volt & Ceramic（已渲染，待评审）** | [V01–V12](specs/volt-ceramic.md) | [VC-00…VC-12](specs/volt-ceramic-tickets.md) | [实施说明与状态表](implementation/volt-ceramic.md) |
+| **Prism 全量 UI 重构（P00–P19，配色与焦点层由电光瓷取代）** | [prism-ui-system.md](specs/prism-ui-system.md) | [PR-00…PR-19 分包票据](specs/prism-ui-system-tickets.md) | [实施总账](implementation/prism-ui-redesign.md) · [分包记录](implementation/prism-ui-redesign/README.md) |
 | v1 主体（Spec #1 增量） | [mobile-v1.md](specs/mobile-v1.md) | — | — |
 | **车主体验（OX，实施中）** | [增量规格](specs/owner-experience.md) | [分批票据与提示词](specs/owner-experience-tickets.md) | [A 批本地复核与外部待验](implementation/owner-experience/S09.md) |
 | 视觉系统 A「夜航」（历史） | [visual-system-a.md](specs/visual-system-a.md) | [tickets](specs/visual-system-a-tickets.md) | — |
@@ -66,8 +70,10 @@
 
 ## 5 现状与验收口径
 
-- **当前一代视觉**：[ADR 0021](adr/0021-sky-mint-palette.md) 的天蓝与薄荷配色与 [ADR 0019](adr/0019-content-surfaces.md) 的色面层级、玻璃规则，继承 ADR 0016 的图标秩序。页面与验收按 [VH 票据](specs/visual-hierarchy-tickets.md#5-天蓝与薄荷实施会话)登记。
+- **当前视觉方案（已渲染，待用户评审）**：[ADR 0024 电光瓷](adr/0024-volt-ceramic.md)（`accepted`）接续并取代 Prism 的配色与焦点层，将实色焦点与极净中性内容面分开，冻结液态玻璃底栏。条款见 [V01–V12](specs/volt-ceramic.md)，分包见 [VC-00…VC-12](specs/volt-ceramic-tickets.md)，[VC-12 证据](implementation/volt-ceramic.md)含 Flutter 四页矩阵与专题图集。
+- **继承的视觉规范**：[ADR 0023](adr/0023-prism-ui-system.md) Prism 全量视觉体系——品牌蓝动作色、六域数据色相与暖砂、不透明内容面，玻璃只留顶栏控件／下拉菜单／冻结底栏。条款见 [Prism 规格 S01–S18](specs/prism-ui-system.md)，进度见 [prism-ui-redesign.md](implementation/prism-ui-redesign.md)。取色取代 [ADR 0021](adr/0021-sky-mint-palette.md)，色面层级沿用 [ADR 0019](adr/0019-content-surfaces.md)，语义分域与图标秩序继承 [ADR 0016](adr/0016-chromatic-language.md)。页面与验收按 [PR 票据](specs/prism-ui-system-tickets.md)登记。
 - **图册**：当前一代与上一代的取舍见 [implementation/render-archive.md](implementation/render-archive.md)；各切片的图册入口在 [implementation/README.md](implementation/README.md)。
+- **Prism 渲染证据**：专属 CJK 渲染字体（`build/prism-render-fonts/`，W3/W6 按 OS/2 字重注册）与图集目录 `roots/`、`details/`、`settings/`、`authentication/`、`statistics/`、`sheets/`、`vehicle/`、`comparison/` 见 [PR-19 记录](implementation/prism-ui-redesign/PR-19-renders.md)。
 - **验收边界**　[首版 #1](https://github.com/wynnok/MileafMobile/issues/1) 及 #11、#16、#17、#27 已按维护者反馈关闭。新功能独立留证，[Server 对账 #28](https://github.com/wynnok/MileafServer/issues/28) 单独跟踪。
 
 ## 6 维护规则

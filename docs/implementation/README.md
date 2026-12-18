@@ -2,12 +2,15 @@
 
 本目录放**过程与证据**：每个切片改了什么、怎么验证的、审查发现了什么、还剩什么。条款在 [specs/](../specs/)，决定在 [adr/](../adr/)；这里不重复写条款。总入口见 [docs/README.md](../README.md)。
 
-[ADR 0022](../adr/0022-owner-experience.md) 实施中，范围与顺序见[车主体验票据](../specs/owner-experience-tickets.md)。目录结构见 [repo-structure.md](repo-structure.md)。
+[ADR 0024](../adr/0024-volt-ceramic.md) 电光瓷方案已由用户确认（`accepted`，已渲染，待用户评审），条款见 [V01–V12](../specs/volt-ceramic.md)，分包见 [VC-00…VC-12](../specs/volt-ceramic-tickets.md)；未覆盖条款继承自 [ADR 0023](../adr/0023-prism-ui-system.md) Prism 全量视觉体系，条款见 [Prism 规格](../specs/prism-ui-system.md)，票据见 [PR-00…PR-19](../specs/prism-ui-system-tickets.md)，分包细节见 [prism-ui-redesign/](prism-ui-redesign/README.md)；[ADR 0022](../adr/0022-owner-experience.md) 车主体验首批已本地复核，范围与顺序见[车主体验票据](../specs/owner-experience-tickets.md)。渲染字体（`build/prism-render-fonts/`，W3/W6 按 OS/2 字重注册）与图集目录清单见 [PR-19 记录](prism-ui-redesign/PR-19-renders.md)。目录结构见 [repo-structure.md](repo-structure.md)。
 
 ## 1 交付总账
 
 | 记录 | 内容 |
 | --- | --- |
+| [volt-ceramic.md](volt-ceramic.md) | [ADR 0024](../adr/0024-volt-ceramic.md) 电光瓷（已渲染，待评审）实施说明、原型核对、VC-00…VC-12 状态与验证入口、长期同页复核 |
+| [prism-ui-redesign.md](prism-ui-redesign.md) | Prism 全量 UI 重构总账：P00–P19 状态表、P01–P19 实施事实、收口轮验证、双轴审查与遗留 |
+| [prism-ui-redesign/](prism-ui-redesign/README.md) | Prism 分包记录：8 份合并票记录（PR-04…PR-19）与写作约定 |
 | [车主体验 S01](owner-experience/S01.md) | OX-A00 四根页和契约基线、OX-A01 概览时间与长期续航来源 |
 | [车主体验 S02](owner-experience/S02.md) | OX-A02 四根页期间选择、实际区间与归期，含第二轮联合复核 |
 | [车主体验 S03](owner-experience/S03.md) | OX-A05 Server 0.4.0 只读契约冻结、能力判断与读取接口 |
@@ -76,10 +79,11 @@
 | [settings-order.md](settings-order.md) | ADR 0014 | 设置页秩序重排 |
 | [drive-detail-reading.md](drive-detail-reading.md) | ADR 0011/0014 | 行程详情「对照电量」与「驾驶与环境」 |
 | [liquid-glass-nav.md](liquid-glass-nav.md) | ADR 0013 | 液态玻璃底栏实施（含参数修订） |
+| [prism-ui-redesign/](prism-ui-redesign/README.md) | ADR 0023 | Prism 分包记录：PR-04…PR-19 逐票改动、测试与双轴审查 |
 | [days-matter-migration.md](days-matter-migration.md) + [-color](days-matter-migration-color.md) / [-icons](days-matter-migration-icons.md) / [-state](days-matter-migration-state.md) / [-dm05](days-matter-migration-dm05.md) / [-dm06](days-matter-migration-dm06.md) / [-dm07](days-matter-migration-dm07.md) / [-review](days-matter-migration-review.md) | ADR 0015 | 理念迁移实施、分包记录与审查 |
 | [chromatic-language.md](chromatic-language.md) | ADR 0016 | 色彩与图标秩序实施（含分包记录子目录） |
 | [chromatic-intensity.md](chromatic-intensity.md) | ADR 0017 | 鲜明度 v2：亮面档、洗色重定与逐像素前后对照 |
-| [visual-hierarchy-plan.md](visual-hierarchy-plan.md#天蓝与薄荷实施) | ADR 0018–0021 | 焦点、玻璃与现行天蓝薄荷配色实施核验 |
+| [visual-hierarchy-plan.md](visual-hierarchy-plan.md#天蓝与薄荷实施) | ADR 0018–0021 | 焦点、玻璃与历史天蓝薄荷配色实施核验 |
 | [statistics-conditions-layout.md](statistics-conditions-layout.md) | 缺陷修复（R24/R03/CP03/CP06） | 能耗专题（P08）读数浮点、卡间距、点图标签、分段轨道与下钻行对齐 |
 | [statistics-all-metrics-layout.md](statistics-all-metrics-layout.md) | 缺陷修复（R24/R30.2/PD08/CP05） | 全部指标索引页（P15）页首/页尾 0 间距、页尾改「关于这些数据」分组卡、行尾箭头同线 |
 
@@ -99,6 +103,7 @@
 | [ui-ux-refinement/](ui-ux-refinement/README.md) | U00–U12 逐票记录（21 份） |
 | [apple-design-renewal/](apple-design-renewal/README.md) | F00–F12 逐票记录（15 份） |
 | [chromatic-language/](chromatic-language/) | MC01–MC12 分包记录（7 份） |
+| [prism-ui-redesign/](prism-ui-redesign/README.md) | PR-04…PR-19 分包记录（8 份合并票）与写作约定 |
 | [ui-ux-agent-prompts/](ui-ux-agent-prompts/) | 多会话提示词（21 份） |
 
 ## 7 图册

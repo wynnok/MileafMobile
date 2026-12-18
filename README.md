@@ -2,7 +2,7 @@
 
 行笺是面向 TeslaMate 用户的 Android 和 iOS 客户端。通过自托管的 [Mileaf Server](https://github.com/wynnok/MileafServer)，用图表、地图和关键数字阅读车辆状态、行程、充电和长期趋势。
 
-当前源码版本为 **0.1.3+4**，最低运行版本为 Android 7.0（API 24）和 iOS 15。首版已完成维护者真机验证并收口，GitHub 当前提供源码，暂无官方安装包或商店发布。验收记录见 [首版 Issue](https://github.com/wynnok/MileafMobile/issues/1) 和 [双端集成 Issue](https://github.com/wynnok/MileafMobile/issues/17)。
+当前源码版本为 **0.1.5+6**，最低运行版本为 Android 7.0（API 24）和 iOS 15。首版已完成维护者真机验证并收口，GitHub 当前提供源码，暂无官方安装包或商店发布。验收记录见 [首版 Issue](https://github.com/wynnok/MileafMobile/issues/1) 和 [双端集成 Issue](https://github.com/wynnok/MileafMobile/issues/17)。
 
 ## 能做什么
 
